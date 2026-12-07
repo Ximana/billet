@@ -1,0 +1,210 @@
+'use client';
+
+import Link from 'next/link';
+import { useRouter } from 'next/navigation';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCarrinho } from '@/contextos/CarrinhoContexto';
+import { mensagemDeErro, pedirApi } from '@/servicos/api';
+import type { MetodoPagamento, Pagamento } from '@/tipos';
+import { formatarKz, formatarTempo } from '@/utilitarios/formatar';
+import { telemovelValido } from '@/utilitarios/validacao';
+
+type Etapa = 'metodo' | 'a-pagar' | 'confirmado' | 'expirado' | 'falhou';
+
+export function FluxoPagamento() {
+  const router = useRouter();
+  const { itens, carregado, compraDirecta, limpar, definirCompraDirecta } = useCarrinho();
+  const origem = compraDirecta ? 'directa' : 'carrinho';
+  const itensPagar = compraDirecta ?? itens;
+  const totalEstimado = itensPagar.reduce((s, i) => s + i.preco * i.quantidade, 0);
+
+  const [etapa, setEtapa] = useState<Etapa>('metodo');
+  const [metodo, setMetodo] = useState<MetodoPagamento>('MULTICAIXA_EXPRESS');
+  const [telemovel, setTelemovel] = useState('');
+  const [erro, setErro] = useState('');
+  const [aTrabalhar, setATrabalhar] = useState(false);
+  const [pagamento, setPagamento] = useState<Pagamento | null>(null);
+  const [restante, setRestante] = useState(0);
+  const concluido = useRef(false);
+
+  const concluir = useCallback(() => {
+    if (concluido.current) return;
+    concluido.current = true;
+    if (origem === 'carrinho') limpar();
+    else definirCompraDirecta(null);
+    setEtapa('confirmado');
+  }, [origem, limpar, definirCompraDirecta]);
+
+  const verificar = useCallback(async (silencioso = false) => {
+    if (!pagamento) return;
+    if (!silencioso) setATrabalhar(true);
+    try {
+      const actual = await pedirApi<Pagamento>(`/api/pagamentos/${pagamento.id}`);
+      if (actual.estado === 'CONFIRMADO') concluir();
+      else if (actual.estado === 'FALHADO') setEtapa('falhou');
+      else if (actual.estado === 'EXPIRADO' || actual.estado === 'CANCELADO') setEtapa('expirado');
+      else if (!silencioso) setErro('Ainda não recebemos a confirmação. Aprove o pedido e tente novamente.');
+    } catch (e) {
+      if (!silencioso) setErro(mensagemDeErro(e));
+    } finally {
+      if (!silencioso) setATrabalhar(false);
+    }
+  }, [pagamento, concluir]);
+
+  // Contagem decrescente e consulta periódica enquanto aguarda o pagamento.
+  useEffect(() => {
+    if (etapa !== 'a-pagar' || !pagamento) return;
+    const fim = new Date(pagamento.expiraEm).getTime();
+    const relogio = setInterval(() => setRestante(Math.max(Math.round((fim - Date.now()) / 1000), 0)), 1000);
+    // Não consulta o servidor com o separador em segundo plano; ao voltar, verifica logo.
+    const consulta = setInterval(() => { if (!document.hidden) verificar(true); }, 4000);
+    const aoVoltar = () => { if (!document.hidden) verificar(true); };
+    document.addEventListener('visibilitychange', aoVoltar);
+    setRestante(Math.max(Math.round((fim - Date.now()) / 1000), 0));
+    return () => { clearInterval(relogio); clearInterval(consulta); document.removeEventListener('visibilitychange', aoVoltar); };
+  }, [etapa, pagamento, verificar]);
+
+  useEffect(() => {
+    if (etapa === 'a-pagar' && restante === 0 && pagamento) verificar(true);
+  }, [etapa, restante, pagamento, verificar]);
+
+  async function iniciar() {
+    setErro('');
+    if (metodo === 'MULTICAIXA_EXPRESS' && !telemovelValido(telemovel)) {
+      return setErro('Indique um número válido (9 dígitos, começa por 9).');
+    }
+    setATrabalhar(true);
+    try {
+      const pedido = await pedirApi<{ id: string }>('/api/pedidos', {
+        metodo: 'POST',
+        corpo: { itens: itensPagar.map(({ eventoId, tipoId, quantidade }) => ({ eventoId, tipoId, quantidade })) },
+      });
+      const criado = await pedirApi<Pagamento>('/api/pagamentos', {
+        metodo: 'POST',
+        corpo: metodo === 'MULTICAIXA_EXPRESS'
+          ? { pedidoId: pedido.id, metodo, telemovel: telemovel.replace(/\s/g, '') }
+          : { pedidoId: pedido.id, metodo },
+      });
+      setPagamento(criado);
+      setEtapa('a-pagar');
+    } catch (e) {
+      setErro(mensagemDeErro(e));
+    } finally {
+      setATrabalhar(false);
+    }
+  }
+
+  if (etapa === 'confirmado') {
+    return (
+      <div className="pagamento-confirmado">
+        <p className="titulo-grande" aria-hidden="true" style={{ justifySelf: 'start' }}>PAGAMENTO</p>
+        <span className="pagamento-confirmado__selo">
+          <svg viewBox="0 0 100 100" fill="none" stroke="#ffd21f" strokeWidth="6.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <path d="M16.5 40.5A36 36 0 1 1 14 55" /><path d="m33 52 17 17 24-26" />
+          </svg>
+        </span>
+        <h2>Pagamento confirmado</h2>
+        <p>Bom proveito!</p>
+        <button type="button" className="botao botao--amarelo" onClick={() => { router.push('/meus-ingressos'); router.refresh(); }}>Concluir</button>
+      </div>
+    );
+  }
+
+  if (!carregado) return <p className="vazio">A carregar…</p>;
+  if (itensPagar.length === 0 && etapa === 'metodo') {
+    return <p className="vazio">Não há ingressos para pagar. <Link href="/categorias">Explorar eventos</Link></p>;
+  }
+
+  const expressa = pagamento?.metodo === 'MULTICAIXA_EXPRESS';
+
+  return (
+    <div className={`pagamento${etapa === 'metodo' ? '' : ' pagamento--a-pagar'}`}>
+      <div>
+        {etapa !== 'metodo' && <p className="titulo-grande" aria-hidden="true">PAGAMENTO</p>}
+        <p className={`pagamento__total${etapa === 'metodo' ? '' : ' pagamento__total--simples'}`}>Total de Compra: <strong>{formatarKz(pagamento?.montante ?? totalEstimado)}</strong></p>
+        {etapa === 'a-pagar' && pagamento && <p className="pagamento__metodo">{expressa ? 'Multicaixa Express' : 'Pagamento por referência'}</p>}
+
+        {etapa === 'metodo' && (
+          <>
+            <h2>Como deseja pagar?</h2>
+            <fieldset className="metodos">
+              <legend className="so-leitores">Método de pagamento</legend>
+              <label className={`metodo${metodo === 'MULTICAIXA_EXPRESS' ? ' metodo--activo' : ''}`}>
+                <span>Multicaixa Express</span>
+                <input type="radio" name="metodo" checked={metodo === 'MULTICAIXA_EXPRESS'} onChange={() => setMetodo('MULTICAIXA_EXPRESS')} />
+              </label>
+              <small>Paga com o teu número: aprovas o pedido na app.</small>
+              <label className={`metodo${metodo === 'REFERENCIA' ? ' metodo--activo' : ''}`}>
+                <span>Pagamento por referência</span>
+                <input type="radio" name="metodo" checked={metodo === 'REFERENCIA'} onChange={() => setMetodo('REFERENCIA')} />
+              </label>
+              <small>Geramos uma referência para pagares num ATM, no Multicaixa Express ou no Internet Banking.</small>
+            </fieldset>
+          </>
+        )}
+
+        {etapa === 'a-pagar' && pagamento && expressa && (
+          <div className="pagamento__caixa">
+            <span className="pagamento__pontos" aria-hidden="true"><i /><i /><i /></span>
+            <h2>Aprova o pagamento no Multicaixa Express</h2>
+            <p>Enviámos um pedido de pagamento de {formatarKz(pagamento.montante)} para o número {telemovel}.</p>
+            <span className="pagamento__tempo">Expira em {formatarTempo(restante)}</span>
+          </div>
+        )}
+
+        {etapa === 'a-pagar' && pagamento && !expressa && (
+          <div className="pagamento__caixa">
+            <h2>Pagamento por referência</h2>
+            <dl className="referencia">
+              <div><dt>Entidade</dt><dd>{pagamento.entidade}</dd></div>
+              <div><dt>Referência</dt><dd>{pagamento.referencia?.replace(/(\d{3})(?=\d)/g, '$1 ')}</dd></div>
+              <div><dt>Montante</dt><dd>{formatarKz(pagamento.montante)}</dd></div>
+            </dl>
+            <span className="pagamento__tempo">Válida durante {formatarTempo(restante)}</span>
+          </div>
+        )}
+
+        {(etapa === 'expirado' || etapa === 'falhou') && (
+          <div className="pagamento__caixa">
+            <h2>{etapa === 'expirado' ? 'O pedido expirou' : 'O pagamento não foi concluído'}</h2>
+            <p>{etapa === 'expirado' ? 'Não recebemos a confirmação a tempo.' : 'O pedido foi recusado ou cancelado.'} Nenhum valor foi cobrado e os lugares foram libertados.</p>
+            <button type="button" className="botao botao--amarelo" onClick={() => { setPagamento(null); setErro(''); setEtapa('metodo'); }}>Tentar novamente</button>
+          </div>
+        )}
+      </div>
+
+      <div>
+        {etapa === 'metodo' && (
+          <>
+            {metodo === 'MULTICAIXA_EXPRESS' && (
+              <label className="campo">
+                <span>Número associado ao Multicaixa Express</span>
+                <input type="tel" inputMode="tel" placeholder="9XX XXX XXX" value={telemovel} onChange={(e) => setTelemovel(e.target.value)} aria-invalid={!!erro} />
+              </label>
+            )}
+            {erro && <em role="alert">{erro}</em>}
+            <button type="button" className="botao botao--verde botao--largo" onClick={iniciar} disabled={aTrabalhar}>
+              {aTrabalhar ? 'A processar…' : 'Pagar'}
+            </button>
+          </>
+        )}
+
+        {etapa === 'a-pagar' && (
+          <>
+            <h2>O que fazer?</h2>
+            <ol className="passos">
+              {(expressa
+                ? ['Abre a notificação ou a app Multicaixa Express no teu telemóvel.', 'Confere o valor e confirma com o teu PIN.', 'Volta aqui, e faça a verificação.']
+                : ['Vai a um ATM, ao Multicaixa Express ou ao Internet Banking.', 'Escolhe «Pagamentos por referência» e introduz a entidade, a referência e o montante.', 'Volta aqui, e faça a verificação.']
+              ).map((p) => <li key={p}>{p}</li>)}
+            </ol>
+            {erro && <em role="alert">{erro}</em>}
+            <button type="button" className="botao botao--verde botao--largo" onClick={() => verificar()} disabled={aTrabalhar}>
+              {aTrabalhar ? 'A verificar…' : expressa ? 'Já aprovei, verificar' : 'Já paguei, verificar'}
+            </button>
+          </>
+        )}
+      </div>
+    </div>
+  );
+}

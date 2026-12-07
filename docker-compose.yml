@@ -1,0 +1,24 @@
+services:
+  bd:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: billet
+      POSTGRES_PASSWORD: billet
+      POSTGRES_DB: billet
+    ports: ["5432:5432"]
+    volumes: ["bd-dados:/var/lib/postgresql/data"]
+  # Base de dados só para testes (é apagada e recriada a cada execução de `npm run test:integracao`)
+  bd-teste:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: billet
+      POSTGRES_PASSWORD: billet
+      POSTGRES_DB: billet_teste
+    ports: ["5433:5432"]
+    tmpfs: ["/var/lib/postgresql/data"]
+  # Caixa de correio de desenvolvimento: SMTP em :1025, interface em http://localhost:8025
+  correio:
+    image: axllent/mailpit
+    ports: ["1025:1025", "8025:8025"]
+volumes:
+  bd-dados:

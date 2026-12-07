@@ -1,0 +1,252 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Papel {
+  UTILIZADOR
+  ADMIN
+}
+enum Formato {
+  PRESENCIAL
+  ONLINE
+  HIBRIDO
+}
+enum EstadoEvento {
+  PENDENTE
+  PUBLICADO
+  RECUSADO
+  ARQUIVADO
+}
+/// REEMBOLSAR: pagamento confirmado depois de expirar a reserva e sem lugares livres (revisão manual).
+/// REEMBOLSADO: reembolso concluído pela administração.
+enum EstadoPedido {
+  PENDENTE
+  PAGO
+  EXPIRADO
+  CANCELADO
+  REEMBOLSAR
+  REEMBOLSADO
+}
+enum MetodoPagamento {
+  MULTICAIXA_EXPRESS
+  REFERENCIA
+}
+enum EstadoPagamento {
+  PENDENTE
+  CONFIRMADO
+  FALHADO
+  EXPIRADO
+  CANCELADO
+}
+enum OrigemIngresso {
+  COMPRA
+  OFERTA
+}
+
+model Utilizador {
+  id               String    @id @default(cuid())
+  nome             String
+  email            String    @unique
+  contacto         String?
+  palavraPasseHash String
+  papel            Papel     @default(UTILIZADOR)
+  criadoEm         DateTime  @default(now())
+  /// Sessões iniciadas antes desta data deixam de ser válidas (ex.: após redefinir a palavra-passe).
+  sessoesDesde     DateTime  @default(now())
+  /// Preenchido quando o utilizador confirma o email. Sem isto não pode comprar nem criar eventos.
+  emailVerificadoEm DateTime?
+  verificacoes     VerificacaoEmail[]
+  redefinicoes     RedefinicaoPalavraPasse[]
+  eventos          Evento[]
+  pedidos          Pedido[]
+  ingressos        Ingresso[]
+}
+
+model Categoria {
+  id        String   @id @default(cuid())
+  slug      String   @unique
+  nome      String
+  gradiente String
+  ordem     Int      @default(0)
+  eventos   Evento[]
+}
+
+model Evento {
+  id                 String       @id @default(cuid())
+  slug               String       @unique
+  titulo             String
+  local              String
+  formato            Formato
+  dataInicio         DateTime     @db.Date
+  dataFim            DateTime?    @db.Date
+  horario            String
+  descricao          String
+  palavrasChave      String[]
+  /// Texto normalizado (sem acentos, minúsculas) usado na pesquisa.
+  textoPesquisa      String
+  gradiente          String
+  /// URL HTTPS do Cloudinary (ou /api/ficheiros/… em ficheiros antigos; ver `npm run imagens:migrar`).
+  imagemPrincipal    String?
+  galeria            String[]
+  nomeOrganizador    String
+  emailOrganizador   String
+  contactoOrganizador String
+  iban               String
+  estado             EstadoEvento @default(PENDENTE)
+  motivoRecusa       String?
+  vendasEncerradas   Boolean      @default(false)
+  destaque           Boolean      @default(false)
+  criadoEm           DateTime     @default(now())
+  categoria          Categoria    @relation(fields: [categoriaId], references: [id])
+  categoriaId        String
+  dono               Utilizador   @relation(fields: [donoId], references: [id])
+  donoId             String
+  tiposIngresso      TipoIngresso[]
+  ingressos          Ingresso[]
+
+  @@index([estado, dataInicio])
+  @@index([estado, categoriaId, dataInicio])
+  @@index([estado, destaque, dataInicio])
+  @@index([categoriaId])
+  @@index([donoId])
+}
+
+model TipoIngresso {
+  id         String   @id @default(cuid())
+  evento     Evento   @relation(fields: [eventoId], references: [id], onDelete: Cascade)
+  eventoId   String
+  nome       String
+  /// Preço em kwanzas (inteiro, sem casas decimais).
+  preco      Int
+  lugares    Int
+  vendidos   Int      @default(0)
+  oferecidos Int      @default(0)
+  reservados Int      @default(0)
+  itens      ItemPedido[]
+  ingressos  Ingresso[]
+
+  @@unique([eventoId, nome])
+}
+
+model Pedido {
+  id           String       @id @default(cuid())
+  utilizador   Utilizador   @relation(fields: [utilizadorId], references: [id])
+  utilizadorId String
+  estado       EstadoPedido @default(PENDENTE)
+  total        Int
+  expiraEm     DateTime
+  criadoEm     DateTime     @default(now())
+  itens        ItemPedido[]
+  pagamentos   Pagamento[]
+  ingressos    Ingresso[]
+
+  @@index([estado, expiraEm])
+  @@index([utilizadorId])
+}
+
+model ItemPedido {
+  id             String       @id @default(cuid())
+  pedido         Pedido       @relation(fields: [pedidoId], references: [id], onDelete: Cascade)
+  pedidoId       String
+  tipoIngresso   TipoIngresso @relation(fields: [tipoIngressoId], references: [id])
+  tipoIngressoId String
+  quantidade     Int
+  precoUnitario  Int
+
+  @@index([pedidoId])
+  @@index([tipoIngressoId])
+}
+
+model Pagamento {
+  id               String          @id @default(cuid())
+  pedido           Pedido          @relation(fields: [pedidoId], references: [id])
+  pedidoId         String
+  metodo           MetodoPagamento
+  estado           EstadoPagamento @default(PENDENTE)
+  montante         Int
+  telemovel        String?
+  entidade         String?
+  referencia       String?
+  referenciaExterna String?        @unique
+  expiraEm         DateTime
+  confirmadoEm     DateTime?
+  criadoEm         DateTime        @default(now())
+
+  @@index([pedidoId])
+}
+
+model Ingresso {
+  id                String         @id @default(cuid())
+  codigo            String         @unique
+  evento            Evento         @relation(fields: [eventoId], references: [id])
+  eventoId          String
+  tipoIngresso      TipoIngresso   @relation(fields: [tipoIngressoId], references: [id])
+  tipoIngressoId    String
+  utilizador        Utilizador?    @relation(fields: [utilizadorId], references: [id])
+  utilizadorId      String?
+  /// Preenchido nas ofertas a pessoas ainda sem conta; reivindicado no registo.
+  emailDestinatario String?
+  pedido            Pedido?        @relation(fields: [pedidoId], references: [id])
+  pedidoId          String?
+  origem            OrigemIngresso @default(COMPRA)
+  usadoEm           DateTime?
+  criadoEm          DateTime       @default(now())
+
+  @@index([utilizadorId, criadoEm])
+  @@index([emailDestinatario])
+  @@index([eventoId])
+  @@index([pedidoId])
+}
+
+model RedefinicaoPalavraPasse {
+  id           String     @id @default(cuid())
+  utilizador   Utilizador @relation(fields: [utilizadorId], references: [id], onDelete: Cascade)
+  utilizadorId String
+  /// SHA-256 do token enviado por email (o token em si nunca é guardado).
+  tokenHash    String     @unique
+  expiraEm     DateTime
+  usadoEm      DateTime?
+  criadoEm     DateTime   @default(now())
+}
+
+enum EstadoEmail {
+  PENDENTE
+  A_ENVIAR
+  ENVIADO
+  FALHADO
+}
+
+/// Fila de saída: os emails são guardados antes de enviados, para haver registo e novas tentativas.
+model Email {
+  id           String      @id @default(cuid())
+  para         String
+  assunto      String
+  html         String
+  texto        String
+  /// Anexos inline (ex.: QR dos ingressos): [{ nome, cid, tipo, base64 }]
+  anexos       Json?
+  estado       EstadoEmail @default(PENDENTE)
+  tentativas   Int         @default(0)
+  erro         String?
+  criadoEm     DateTime    @default(now())
+  actualizadoEm DateTime   @updatedAt
+  enviadoEm    DateTime?
+
+  @@index([estado, criadoEm])
+}
+
+model VerificacaoEmail {
+  id           String     @id @default(cuid())
+  utilizador   Utilizador @relation(fields: [utilizadorId], references: [id], onDelete: Cascade)
+  utilizadorId String
+  /// SHA-256 do token enviado por email.
+  tokenHash    String     @unique
+  expiraEm     DateTime
+  usadoEm      DateTime?
+  criadoEm     DateTime   @default(now())
+}

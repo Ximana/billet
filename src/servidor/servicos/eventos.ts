@@ -1,0 +1,225 @@
+import 'server-only';
+import type { Prisma } from '@prisma/client';
+import type { Evento, EventoResumo, Formato, Pagina } from '@/tipos';
+import { normalizar } from '@/utilitarios/formatar';
+import { bd } from '../bd';
+import { conflito, naoEncontrado, ErroAplicacao } from '../erros';
+import { enviarEmail, modelos } from '../email';
+import { apagarFicheiros, guardarFicheiros } from '../armazenamento';
+import type { DadosEvento } from '../validacao/esquemas';
+import { invalidarCatalogo, invalidarEvento } from '../cache/invalidar';
+import { gerarCodigoIngresso } from './ingressos';
+
+export const incluirEvento = { categoria: true, tiposIngresso: { orderBy: { preco: 'asc' } } } satisfies Prisma.EventoInclude;
+const incluir = incluirEvento;
+type EventoBD = Prisma.EventoGetPayload<{ include: typeof incluirEvento }>;
+
+const FORMATO_PARA_BD = { Presencial: 'PRESENCIAL', Online: 'ONLINE', 'Híbrido': 'HIBRIDO' } as const;
+const FORMATO_PARA_UI: Record<string, Formato> = { PRESENCIAL: 'Presencial', ONLINE: 'Online', HIBRIDO: 'Híbrido' };
+const GRADIENTES = [
+  'linear-gradient(160deg,#1e88e5,#0d47a1)', 'linear-gradient(160deg,#ef8a4b,#4a5a8a)', 'linear-gradient(160deg,#4caf50,#1b5e20)',
+  'linear-gradient(160deg,#00695c,#004d40)', 'linear-gradient(160deg,#ffb300,#e65100)', 'linear-gradient(160deg,#8e1b1b,#3b0a0a)',
+  'linear-gradient(160deg,#283593,#1a237e)', 'linear-gradient(160deg,#6a1b9a,#311b92)',
+];
+
+const dia = (d: Date) => d.toISOString().slice(0, 10);
+const data = (iso: string) => new Date(`${iso}T00:00:00Z`);
+const hora = (h: string) => h.replace(':', 'h');
+
+export function paraEvento(e: EventoBD): Evento {
+  return {
+    id: e.slug, titulo: e.titulo, local: e.local, categoria: e.categoria.slug, categoriaNome: e.categoria.nome, formato: FORMATO_PARA_UI[e.formato],
+    dataInicio: dia(e.dataInicio), dataFim: e.dataFim ? dia(e.dataFim) : undefined, horario: e.horario, descricao: e.descricao,
+    organizador: { nome: e.nomeOrganizador, email: e.emailOrganizador, contacto: e.contactoOrganizador },
+    palavrasChave: e.palavrasChave, gradiente: e.gradiente, imagem: e.imagemPrincipal ?? undefined,
+    estado: e.estado, motivoRecusa: e.motivoRecusa ?? undefined, vendasEncerradas: e.vendasEncerradas,
+    ingressos: e.tiposIngresso.map((t) => ({
+      id: t.id, nome: t.nome, preco: t.preco, lugares: t.lugares, vendidos: t.vendidos, oferecidos: t.oferecidos,
+      disponiveis: Math.max(t.lugares - t.vendidos - t.oferecidos - t.reservados, 0),
+    })),
+  };
+}
+
+// ---------- consulta pública ----------
+
+export interface FiltroResumos {
+  categoria?: string; termo?: string; pagina?: number; porPagina?: number;
+  /** Só eventos marcados como destaque. */
+  destaque?: boolean;
+  /** Só eventos que ainda não terminaram (a partir de hoje). */
+  futuros?: boolean;
+}
+
+/** Meia-noite (UTC) de hoje: as datas dos eventos são guardadas só com o dia. */
+const hoje = () => { const d = new Date(); return new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate())); };
+
+const selecionarResumo = {
+  slug: true, titulo: true, local: true, dataInicio: true, dataFim: true, horario: true, gradiente: true, imagemPrincipal: true,
+} satisfies Prisma.EventoSelect;
+
+const paraResumo = (e: Prisma.EventoGetPayload<{ select: typeof selecionarResumo }>): EventoResumo => ({
+  id: e.slug, titulo: e.titulo, local: e.local, dataInicio: dia(e.dataInicio), dataFim: e.dataFim ? dia(e.dataFim) : undefined,
+  horario: e.horario, gradiente: e.gradiente, imagem: e.imagemPrincipal ?? undefined,
+});
+
+/** Lista paginada para cartões: lê só 8 colunas (sem descrição nem tipos de ingresso) e ordena por data. */
+export async function listarResumos(f: FiltroResumos = {}): Promise<Pagina<EventoResumo>> {
+  const porPagina = Math.min(Math.max(f.porPagina ?? 24, 1), 60);
+  const termo = normalizar(f.termo ?? '');
+  const where: Prisma.EventoWhereInput = {
+    estado: 'PUBLICADO',
+    ...(f.categoria && { categoria: { slug: f.categoria } }),
+    ...(termo && { textoPesquisa: { contains: termo } }),
+    ...(f.destaque && { destaque: true }),
+    ...(f.futuros && { OR: [{ dataFim: { gte: hoje() } }, { dataFim: null, dataInicio: { gte: hoje() } }] }),
+  };
+  const consultar = (pagina: number) => bd.evento.findMany({
+    where, select: selecionarResumo, orderBy: [{ dataInicio: 'asc' }, { id: 'asc' }], skip: (pagina - 1) * porPagina, take: porPagina,
+  });
+
+  const pedida = Math.max(f.pagina ?? 1, 1);
+  const [total, itens] = await Promise.all([bd.evento.count({ where }), consultar(pedida)]);
+  const paginas = Math.max(Math.ceil(total / porPagina), 1);
+  const pagina = Math.min(pedida, paginas);
+  const lista = pagina === pedida ? itens : await consultar(pagina);
+  return { itens: lista.map(paraResumo), total, pagina, porPagina, paginas };
+}
+
+/** Resumos dos eventos publicados com estes identificadores (usado pela página de favoritos, que guarda os ids no navegador). */
+export async function listarResumosPorIds(ids: string[]): Promise<EventoResumo[]> {
+  const unicos = [...new Set(ids)].slice(0, 60);
+  if (unicos.length === 0) return [];
+  const eventos = await bd.evento.findMany({
+    where: { slug: { in: unicos }, estado: 'PUBLICADO' }, select: selecionarResumo, orderBy: [{ dataInicio: 'asc' }, { id: 'asc' }],
+  });
+  return eventos.map(paraResumo);
+}
+
+export async function listarDestaques(limite = 6): Promise<EventoResumo[]> {
+  const eventos = await bd.evento.findMany({
+    where: { estado: 'PUBLICADO', destaque: true }, select: selecionarResumo, orderBy: [{ dataInicio: 'asc' }, { id: 'asc' }], take: limite,
+  });
+  return eventos.map(paraResumo);
+}
+
+export async function obterEventoPublicado(slug: string): Promise<Evento | null> {
+  const e = await bd.evento.findFirst({ where: { slug, estado: 'PUBLICADO' }, include: incluir });
+  return e ? paraEvento(e) : null;
+}
+
+// ---------- gestão (organizador) ----------
+
+export async function listarEventosGeridos(utilizadorId: string): Promise<Evento[]> {
+  const eventos = await bd.evento.findMany({ where: { donoId: utilizadorId }, include: incluir, orderBy: { criadoEm: 'desc' } });
+  return eventos.map(paraEvento);
+}
+
+async function obterGeridoBD(slug: string, utilizadorId: string, admin = false) {
+  const e = await bd.evento.findUnique({ where: { slug }, include: incluir });
+  // Mesma resposta para "não existe" e "não é seu": não revela eventos de terceiros.
+  if (!e || (e.donoId !== utilizadorId && !admin)) throw naoEncontrado('Evento não encontrado.');
+  return e;
+}
+
+export async function obterEventoGerido(slug: string, utilizadorId: string, admin = false): Promise<Evento> {
+  return paraEvento(await obterGeridoBD(slug, utilizadorId, admin));
+}
+
+function criarSlug(titulo: string) {
+  const base = normalizar(titulo).replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 60) || 'evento';
+  return `${base}-${Math.random().toString(36).slice(2, 7)}`;
+}
+
+export async function criarEvento(
+  donoId: string, d: DadosEvento, principal: File | null, galeria: File[],
+): Promise<Evento> {
+  const categoria = await bd.categoria.findUnique({ where: { slug: d.categoria } });
+  if (!categoria) throw new ErroAplicacao('Categoria inválida.', 422, { categoria: 'Categoria inválida.' });
+  if (!principal) throw new ErroAplicacao('Adicione a imagem principal.', 422, { imagem: 'Adicione a imagem principal.' });
+  const fotos = galeria.filter((f) => f.type.startsWith('image/'));
+  const videos = galeria.filter((f) => f.type.startsWith('video/'));
+  if (fotos.length > 5 || videos.length > 2) throw new ErroAplicacao('A galeria aceita no máximo 5 fotos e 2 vídeos.', 422);
+
+  if (!principal.type.startsWith('image/')) throw new ErroAplicacao('A imagem principal tem de ser uma imagem.', 422, { imagem: 'A imagem principal tem de ser uma imagem.' });
+
+  // Envio em paralelo (tudo ou nada). Se a gravação na base de dados falhar, os ficheiros enviados são apagados.
+  const [imagemPrincipal, ...urlsGaleria] = await guardarFicheiros([principal, ...fotos, ...videos]);
+  const palavrasChave = d.palavrasChave.split(',').map((p) => p.trim()).filter(Boolean).slice(0, 15);
+  const slug = criarSlug(d.nome);
+
+  let criado: EventoBD;
+  try {
+    criado = await bd.evento.create({
+      data: {
+        slug, titulo: d.nome, local: d.local, formato: FORMATO_PARA_BD[d.formato],
+        dataInicio: data(d.dataInicio), dataFim: d.dataFim ? data(d.dataFim) : null,
+        horario: `${hora(d.horaInicio)} - ${hora(d.horaFim)}`, descricao: d.descricao, palavrasChave,
+        textoPesquisa: normalizar([d.nome, d.local, d.organizador, ...palavrasChave].join(' ')),
+        gradiente: GRADIENTES[Math.floor(Math.random() * GRADIENTES.length)],
+        imagemPrincipal, galeria: urlsGaleria,
+        nomeOrganizador: d.organizador, emailOrganizador: d.email, contactoOrganizador: d.contacto, iban: d.iban,
+        categoriaId: categoria.id, donoId,
+        tiposIngresso: { create: d.ingressos.map((t) => ({ nome: t.nome, preco: t.preco, lugares: t.lugares })) },
+      },
+      include: incluir,
+    });
+  } catch (erro) {
+    await apagarFicheiros([imagemPrincipal, ...urlsGaleria]);
+    throw erro;
+  }
+  const dono = await bd.utilizador.findUnique({ where: { id: donoId } });
+  if (dono) await enviarEmail(dono.email, modelos.eventoSubmetido({ nome: dono.nome, evento: criado.titulo }));
+  return paraEvento(criado);
+}
+
+export async function alterarVendas(slug: string, utilizadorId: string, encerradas: boolean) {
+  const e = await obterGeridoBD(slug, utilizadorId);
+  if (e.estado !== 'PUBLICADO') throw conflito('Só pode alterar as vendas de eventos publicados.');
+  await bd.evento.update({ where: { id: e.id }, data: { vendasEncerradas: encerradas } });
+  invalidarCatalogo(slug);
+}
+
+/** Oferece ingressos (cortesias). Retira lugares do stock sem gerar receita. */
+export async function oferecerIngressos(
+  slug: string, utilizadorId: string, oferta: { tipoId: string; quantidade: number; email: string },
+) {
+  const e = await obterGeridoBD(slug, utilizadorId);
+  if (e.estado !== 'PUBLICADO') throw conflito('Só pode oferecer ingressos de eventos publicados.');
+  const tipo = e.tiposIngresso.find((t) => t.id === oferta.tipoId);
+  if (!tipo) throw naoEncontrado('Tipo de ingresso não encontrado.');
+  const encontrado = await bd.utilizador.findUnique({ where: { email: oferta.email } });
+  // Contas por confirmar não recebem directamente: os ingressos ficam associados ao email e passam para a conta quando este for confirmado.
+  const destinatario = encontrado?.emailVerificadoEm ? encontrado : null;
+
+  await bd.$transaction(async (tx) => {
+    const n = await tx.$executeRaw`UPDATE "TipoIngresso" SET "oferecidos" = "oferecidos" + ${oferta.quantidade}
+      WHERE "id" = ${tipo.id} AND "lugares" - "vendidos" - "oferecidos" - "reservados" >= ${oferta.quantidade}`;
+    if (n === 0) throw conflito(`Só existem ${tipo.lugares - tipo.vendidos - tipo.oferecidos - tipo.reservados} lugares disponíveis neste tipo.`);
+    await tx.ingresso.createMany({
+      data: Array.from({ length: oferta.quantidade }, () => ({
+        codigo: gerarCodigoIngresso(), eventoId: e.id, tipoIngressoId: tipo.id, origem: 'OFERTA' as const,
+        utilizadorId: destinatario?.id ?? null, emailDestinatario: destinatario ? null : oferta.email,
+      })),
+    });
+  });
+  invalidarEvento(slug);
+  await enviarEmail(oferta.email, modelos.ofertaIngressos({
+    nome: destinatario?.nome, evento: e.titulo, organizador: e.nomeOrganizador, tipo: tipo.nome,
+    quantidade: oferta.quantidade, temConta: !!destinatario,
+  }));
+}
+
+export async function gerarRelatorioCsv(slug: string, utilizadorId: string): Promise<{ nome: string; csv: string }> {
+  const e = await obterGeridoBD(slug, utilizadorId);
+  const linhas: (string | number)[][] = [
+    ['Evento', e.titulo], ['Organizador', e.nomeOrganizador], ['Local', e.local], [],
+    ['Tipo', 'Preço (Kz)', 'Lugares', 'Vendidos', 'Oferecidos', 'Disponíveis', 'Total vendido (Kz)'],
+    ...e.tiposIngresso.map((t) => [t.nome, t.preco, t.lugares, t.vendidos, t.oferecidos,
+      Math.max(t.lugares - t.vendidos - t.oferecidos - t.reservados, 0), t.preco * t.vendidos]),
+    [],
+    ['Total vendido (Kz)', e.tiposIngresso.reduce((s, t) => s + t.preco * t.vendidos, 0)],
+    ['Previsão de venda (Kz)', e.tiposIngresso.reduce((s, t) => s + t.preco * t.lugares, 0)],
+  ];
+  const celula = (v: string | number) => `"${String(v).replace(/"/g, '""')}"`;
+  return { nome: `relatorio-${e.slug}.csv`, csv: '\uFEFF' + linhas.map((l) => l.map(celula).join(';')).join('\r\n') };
+}
