@@ -30,15 +30,18 @@ export async function iniciarPagamento(utilizadorId: string, dados: Dados): Prom
   });
   const pedidoFornecedor = { pagamentoId: criado.id, montante: criado.montante, descricao: `Billet — pedido ${pedido.id}` };
 
-  try {
-    const resultado = dados.metodo === 'MULTICAIXA_EXPRESS'
-      ? await fornecedor.iniciarExpress(pedidoFornecedor, dados.telemovel)
-      : await fornecedor.gerarReferencia(pedidoFornecedor);
+    try {
+    const resultado: { referenciaExterna: string; entidade?: string; referencia?: string } =
+      dados.metodo === 'MULTICAIXA_EXPRESS'
+        ? await fornecedor.iniciarExpress(pedidoFornecedor, dados.telemovel)
+        : await fornecedor.gerarReferencia(pedidoFornecedor);
     const actualizado = await bd.pagamento.update({
       where: { id: criado.id },
       data: {
         referenciaExterna: resultado.referenciaExterna,
-        ...('entidade' in resultado && { entidade: resultado.entidade, referencia: resultado.referencia }),
+        ...(resultado.entidade !== undefined && resultado.referencia !== undefined
+          ? { entidade: resultado.entidade, referencia: resultado.referencia }
+          : {}),
       },
     });
     return paraPagamento(actualizado);
