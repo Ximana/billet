@@ -3,7 +3,7 @@ generator client {
 }
 
 datasource db {
-  provider  = "postgresql"
+  provider = "postgresql"
   url       = env("DATABASE_URL")
   directUrl = env("DIRECT_URL")
 }
@@ -108,6 +108,7 @@ model Evento {
   dono               Utilizador   @relation(fields: [donoId], references: [id])
   donoId             String
   tiposIngresso      TipoIngresso[]
+  sessoes            SessaoEvento[]
   ingressos          Ingresso[]
 
   @@index([estado, dataInicio])
@@ -117,11 +118,30 @@ model Evento {
   @@index([donoId])
 }
 
+/// Um evento pode ter várias sessões: dias, horários e locais diferentes.
+/// `Evento.dataInicio/dataFim/horario/local` guardam o RESUMO calculado a partir das sessões (cartões, pesquisa, emails).
+model SessaoEvento {
+  id         String   @id @default(cuid())
+  evento     Evento   @relation(fields: [eventoId], references: [id], onDelete: Cascade)
+  eventoId   String
+  data       DateTime @db.Date
+  horaInicio String
+  horaFim    String
+  local      String
+  ordem      Int      @default(0)
+
+  @@index([eventoId, data])
+}
+
 model TipoIngresso {
   id         String   @id @default(cuid())
   evento     Evento   @relation(fields: [eventoId], references: [id], onDelete: Cascade)
   eventoId   String
   nome       String
+  /// Texto livre mostrado ao comprador (ex.: «Frente ao palco, com bebida incluída»).
+  descricao  String?
+  /// Máximo de ingressos deste tipo por compra.
+  limiteCompra Int    @default(10)
   /// Preço em kwanzas (inteiro, sem casas decimais).
   preco      Int
   lugares    Int

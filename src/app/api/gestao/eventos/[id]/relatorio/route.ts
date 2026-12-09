@@ -1,13 +1,29 @@
 import { exigirUtilizador } from '@/servidor/autenticacao/sessao';
+import { ErroAplicacao } from '@/servidor/erros';
 import { manipulador } from '@/servidor/http';
-import { gerarRelatorioCsv } from '@/servidor/servicos/eventos';
+import { dadosRelatorio, gerarRelatorioCsv, nomeFicheiroRelatorio } from '@/servidor/servicos/eventos';
+import { gerarPdf } from '@/servidor/relatorios/pdf';
+import { gerarXlsx } from '@/servidor/relatorios/xlsx';
 
 export const dynamic = 'force-dynamic';
 
-export const GET = manipulador<{ id: string }>(async (_req, { id }) => {
+const SEM_CACHE = 'no-store';
+
+/** `?formato=pdf | xlsx | csv` (por omissão, pdf). */
+export const GET = manipulador<{ id: string }>(async (req, { id }) => {
   const utilizador = await exigirUtilizador();
-  const { nome, csv } = await gerarRelatorioCsv(id, utilizador.id);
-  return new Response(csv, {
-    headers: { 'Content-Type': 'text/csv; charset=utf-8', 'Content-Disposition': `attachment; filename="${nome}"`, 'Cache-Control': 'no-store' },
+  const formato = (new URL(req.url).searchParams.get('formato') ?? 'pdf').toLowerCase();
+
+  if (formato === 'csv') {
+    const { nome, csv } = await gerarRelatorioCsv(id, utilizador.id);
+    return new Response(csv, { headers: { 'Content-Type': 'text/csv; charset=utf-8', 'Content-Disposition': `attachment; filename="${nome}"`, 'Cache-Control': SEM_CACHE } });
+  }
+  if (formato !== 'pdf' && formato !== 'xlsx') throw new ErroAplicacao('Formato inválido. Use pdf, xlsx ou csv.', 400);
+
+  const dados = await dadosRelatorio(id, utilizador.id);
+  const corpo = formato === 'pdf' ? gerarPdf(dados) : gerarXlsx(dados);
+  const tipo = formato === 'pdf' ? 'application/pdf' : 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+  return new Response(new Uint8Array(corpo), {
+    headers: { 'Content-Type': tipo, 'Content-Disposition': `attachment; filename="${nomeFicheiroRelatorio(dados, formato)}"`, 'Cache-Control': SEM_CACHE },
   });
 });

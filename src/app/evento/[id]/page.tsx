@@ -39,8 +39,27 @@ export default async function PaginaEvento({ params }: Parametros) {
       <div className="evento__bloco">
         <h2>Detalhes</h2>
         <dl>
-          <dt>Data:</dt><dd>{formatarPeriodoExtenso(evento.dataInicio, evento.dataFim)}</dd>
-          <dt>Horário:</dt><dd>{evento.horario}</dd>
+          {evento.sessoes.length > 1 ? (
+            <>
+              <dt>Sessões:</dt>
+              <dd>
+                <ol className="sessoes-lista">
+                  {evento.sessoes.map((s, i) => (
+                    <li key={`${s.data}-${s.horaInicio}-${i}`}>
+                      <strong>{formatarPeriodoExtenso(s.data)}</strong>
+                      <span>{s.horaInicio.replace(':', 'h')} - {s.horaFim.replace(':', 'h')}</span>
+                      <span>{s.local}</span>
+                    </li>
+                  ))}
+                </ol>
+              </dd>
+            </>
+          ) : (
+            <>
+              <dt>Data:</dt><dd>{formatarPeriodoExtenso(evento.dataInicio, evento.dataFim)}</dd>
+              <dt>Horário:</dt><dd>{evento.horario}</dd>
+            </>
+          )}
           <dt>Preço:</dt><dd>{minimo === maximo ? formatarKz(minimo) : `${formatarKz(minimo)} - ${formatarKz(maximo)}`}</dd>
           <dt>Categoria:</dt><dd><Link href={`/categorias/${evento.categoria}`}>{evento.categoriaNome}</Link></dd>
           <dt>Formato:</dt><dd>{evento.formato}</dd>
@@ -55,7 +74,7 @@ export default async function PaginaEvento({ params }: Parametros) {
           <dt>Contacto:</dt><dd>{evento.organizador.contacto}</dd>
         </dl>
         <h2>Local</h2>
-        <p>{evento.local}</p>
+        <p>{evento.sessoes.length > 1 && new Set(evento.sessoes.map((s) => s.local)).size > 1 ? 'Varia conforme a sessão (ver Sessões).' : evento.local}</p>
       </div>
 
       <CompraIngressos evento={evento} />

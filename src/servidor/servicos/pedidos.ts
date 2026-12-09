@@ -60,7 +60,7 @@ export async function criarPedido(utilizadorId: string, itens: ItemPedido[]) {
     if (!tipo) throw naoEncontrado('Um dos ingressos já não está disponível.');
     if (tipo.evento.estado !== 'PUBLICADO') throw conflito(`O evento «${tipo.evento.titulo}» não está disponível.`);
     if (tipo.evento.vendasEncerradas) throw conflito(`As vendas de «${tipo.evento.titulo}» estão encerradas.`);
-    if (i.quantidade > 10) throw new ErroAplicacao('Máximo de 10 ingressos por tipo.', 422);
+    if (i.quantidade > tipo.limiteCompra) throw new ErroAplicacao(`Máximo de ${tipo.limiteCompra} ingressos «${tipo.nome}» por compra.`, 422);
     return { tipo, quantidade: i.quantidade };
   });
 

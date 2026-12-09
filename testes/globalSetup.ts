@@ -12,6 +12,6 @@ export default function preparar() {
   }
   execSync('npx prisma db push --force-reset --skip-generate --accept-data-loss', {
     stdio: 'inherit',
-    env: { ...process.env, DATABASE_URL: url },
+    env: { ...process.env, DATABASE_URL: url, DIRECT_URL: url },
   });
 }

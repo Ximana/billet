@@ -41,13 +41,14 @@ export function CompraIngressos({ evento }: { evento: Evento }) {
       {evento.ingressos.map((t) => (
         <div key={t.id} className="compra__tipo">
           <p className="compra__preco">{t.nome} | <strong>{formatarKz(t.preco)}</strong></p>
+          {t.descricao && <p className="compra__descricao">{t.descricao}</p>}
           {t.disponiveis === 0 ? (
             <p className="compra__esgotado">Esgotado</p>
           ) : (
             <SeletorQuantidade
               rotulo={`ingressos ${t.nome}`}
               valor={quantidades[t.id] ?? 0}
-              maximo={Math.min(t.disponiveis, 10)}
+              maximo={Math.min(t.disponiveis, t.limiteCompra)}
               aoAlterar={(v) => alterar(t.id, v)}
             />
           )}

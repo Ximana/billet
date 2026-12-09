@@ -4,26 +4,28 @@ import Link from 'next/link';
 import { useEffect, useState, type FormEvent } from 'react';
 import type { Categoria } from '@/tipos';
 import { IconeDescarregar } from '@/componentes/ui/Icones';
+import { MAX_SESSOES, MAX_TIPOS, PREDEFINIDOS, diaSeguinte } from '@/utilitarios/formularioEvento';
 import { comprimirImagem } from '@/utilitarios/comprimirImagem';
 import { emailValido, ibanValido, telemovelValido } from '@/utilitarios/validacao';
 import { useSessao } from '@/contextos/SessaoContexto';
 import { ErroApi, mensagemDeErro, pedirApi } from '@/servicos/api';
 
-interface LinhaIngresso { nome: string; lugares: string; preco: string }
+interface LinhaIngresso { nome: string; descricao: string; lugares: string; preco: string; limite: string }
+interface LinhaSessao { data: string; horaInicio: string; horaFim: string; local: string }
 
 const INICIAL = {
-  organizador: '', nome: '', local: '', dataInicio: '', dataFim: '', horaInicio: '', horaFim: '',
+  organizador: '', nome: '',
   categoria: '', formato: '', palavrasChave: '', contacto: '', email: '', descricao: '', iban: '',
 };
-const INGRESSOS_INICIAIS: LinhaIngresso[] = [
-  { nome: 'Normal', lugares: '', preco: '' },
-  { nome: 'VIP', lugares: '', preco: '' },
-];
+const novoIngresso = (nome = ''): LinhaIngresso => ({ nome, descricao: '', lugares: '', preco: '', limite: '10' });
+const INGRESSOS_INICIAIS: LinhaIngresso[] = [novoIngresso('Normal'), novoIngresso('VIP')];
+const SESSOES_INICIAIS: LinhaSessao[] = [{ data: '', horaInicio: '', horaFim: '', local: '' }];
 
 export function FormularioCriarEvento({ categorias }: { categorias: Categoria[] }) {
   const { utilizador } = useSessao();
   const [campos, setCampos] = useState(INICIAL);
   const [ingressos, setIngressos] = useState<LinhaIngresso[]>(INGRESSOS_INICIAIS);
+  const [sessoes, setSessoes] = useState<LinhaSessao[]>(SESSOES_INICIAIS);
   const [principal, setPrincipal] = useState<File | null>(null);
   const [previa, setPrevia] = useState<string | null>(null);
   const [galeria, setGaleria] = useState<File[]>([]);
@@ -31,7 +33,6 @@ export function FormularioCriarEvento({ categorias }: { categorias: Categoria[] 
   const [submetido, setSubmetido] = useState(false);
   const [aEnviar, setAEnviar] = useState(false);
   const [erroGeral, setErroGeral] = useState('');
-  const [dataAberta, setDataAberta] = useState(false);
 
   useEffect(() => {
     if (!principal) return setPrevia(null);
@@ -44,15 +45,23 @@ export function FormularioCriarEvento({ categorias }: { categorias: Categoria[] 
     if (utilizador) setCampos((c) => ({ ...c, email: c.email || utilizador.email, contacto: c.contacto || (utilizador.contacto ?? '') }));
   }, [utilizador]);
 
-  const resumoData = campos.dataInicio
-    ? `${campos.dataInicio.split('-').reverse().join('/')}${campos.horaInicio ? ` · ${campos.horaInicio}` : ''}`
-    : '';
-
   const definir = (nome: keyof typeof INICIAL) => (e: { target: { value: string } }) =>
     setCampos((c) => ({ ...c, [nome]: e.target.value }));
 
   const definirIngresso = (i: number, parte: keyof LinhaIngresso, valor: string) =>
     setIngressos((l) => l.map((x, k) => (k === i ? { ...x, [parte]: valor } : x)));
+  const definirSessao = (i: number, parte: keyof LinhaSessao, valor: string) =>
+    setSessoes((l) => l.map((x, k) => (k === i ? { ...x, [parte]: valor } : x)));
+  const adicionarSessao = () => setSessoes((l) => {
+    const u = l[l.length - 1];
+    return [...l, { data: u.data ? diaSeguinte(u.data) : '', horaInicio: u.horaInicio, horaFim: u.horaFim, local: u.local }];
+  });
+  const duplicarSessao = (i: number) => setSessoes((l) => {
+    const copia = { ...l[i], data: l[i].data ? diaSeguinte(l[i].data) : '' };
+    return [...l.slice(0, i + 1), copia, ...l.slice(i + 1)];
+  });
+  const adicionarTipo = (nome: string) => setIngressos((l) => (l.length >= MAX_TIPOS ? l : [...l, novoIngresso(nome)]));
+  const erroDe = (prefixo: string) => Object.entries(erros).find(([k]) => k === prefixo || k.startsWith(`${prefixo}.`))?.[1];
 
   function escolherGaleria(ficheiros: FileList | null) {
     const lista = Array.from(ficheiros ?? []);
@@ -65,10 +74,10 @@ export function FormularioCriarEvento({ categorias }: { categorias: Categoria[] 
     const e: Record<string, string> = {};
     if (!campos.organizador.trim()) e.organizador = 'Indique o organizador.';
     if (!campos.nome.trim()) e.nome = 'Indique o nome do evento.';
-    if (!campos.local.trim()) e.local = 'Indique o local.';
-    if (!campos.dataInicio) e.dataInicio = 'Indique a data de início.';
-    if (campos.dataFim && campos.dataFim < campos.dataInicio) e.dataFim = 'A data final não pode ser anterior à inicial.';
-    if (!campos.horaInicio || !campos.horaFim) e.hora = 'Indique o horário.';
+    const sessaoIncompleta = sessoes.some((x) => !x.data || !x.horaInicio || !x.horaFim || !x.local.trim());
+    if (sessaoIncompleta) e.sessoes = 'Preencha a data, o horário e o local de todas as sessões.';
+    else if (sessoes.some((x) => x.horaFim <= x.horaInicio)) e.sessoes = 'Em cada sessão, a hora de fim tem de ser depois da hora de início.';
+    else if (new Set(sessoes.map((x) => `${x.data}|${x.horaInicio}|${x.local.trim().toLowerCase()}`)).size !== sessoes.length) e.sessoes = 'Há sessões repetidas (mesmo dia, hora e local).';
     if (!campos.categoria) e.categoria = 'Escolha uma categoria.';
     if (!campos.formato) e.formato = 'Escolha o formato.';
     if (!telemovelValido(campos.contacto)) e.contacto = 'Contacto inválido (9 dígitos, começa por 9).';
@@ -76,8 +85,9 @@ export function FormularioCriarEvento({ categorias }: { categorias: Categoria[] 
     if (!ibanValido(campos.iban)) e.iban = 'IBAN inválido (AO06 seguido de 21 dígitos).';
     if (!campos.descricao.trim()) e.descricao = 'Descreva o evento.';
     if (!principal) e.imagem = 'Adicione a imagem principal.';
-    const validos = ingressos.filter((i) => i.nome.trim() && Number(i.lugares) > 0 && Number(i.preco) >= 0 && i.preco !== '');
+    const validos = ingressos.filter((i) => i.nome.trim() && Number(i.lugares) > 0 && Number(i.preco) >= 0 && i.preco !== '' && Number(i.limite) >= 1);
     if (validos.length === 0 || validos.length !== ingressos.length) e.ingressos = 'Preencha nome, lugares e preço de todos os tipos de ingresso.';
+    else if (new Set(ingressos.map((i) => i.nome.trim().toLowerCase())).size !== ingressos.length) e.ingressos = 'Os tipos de ingresso devem ter nomes diferentes.';
     setErros(e);
     return Object.keys(e).length === 0;
   }
@@ -87,11 +97,12 @@ export function FormularioCriarEvento({ categorias }: { categorias: Categoria[] 
     setErroGeral('');
     if (!validar()) return;
 
-    const { organizador, nome, local, dataInicio, dataFim, horaInicio, horaFim, categoria, formato, palavrasChave, contacto, email, descricao, iban } = campos;
+    const { organizador, nome, categoria, formato, palavrasChave, contacto, email, descricao, iban } = campos;
     const corpo = new FormData();
     corpo.append('dados', JSON.stringify({
-      organizador, nome, local, dataInicio, dataFim, horaInicio, horaFim, categoria, formato, palavrasChave, contacto, email, descricao, iban,
-      ingressos: ingressos.map((i) => ({ nome: i.nome, lugares: Number(i.lugares), preco: Number(i.preco) })),
+      organizador, nome, categoria, formato, palavrasChave, contacto, email, descricao, iban,
+      sessoes: sessoes.map((x) => ({ data: x.data, horaInicio: x.horaInicio, horaFim: x.horaFim, local: x.local.trim() })),
+      ingressos: ingressos.map((i) => ({ nome: i.nome, descricao: i.descricao, lugares: Number(i.lugares), preco: Number(i.preco), limiteCompra: Number(i.limite) })),
     }));
 
     setAEnviar(true);
@@ -115,6 +126,7 @@ export function FormularioCriarEvento({ categorias }: { categorias: Categoria[] 
     if (!window.confirm('Descartar este evento? Os dados preenchidos serão perdidos.')) return;
     setCampos({ ...INICIAL, email: utilizador?.email ?? '', contacto: utilizador?.contacto ?? '' });
     setIngressos(INGRESSOS_INICIAIS);
+    setSessoes(SESSOES_INICIAIS);
     setPrincipal(null);
     setGaleria([]);
     setErros({});
@@ -134,7 +146,7 @@ export function FormularioCriarEvento({ categorias }: { categorias: Categoria[] 
   }
 
   function descartarSemPergunta() {
-    setCampos(INICIAL); setIngressos(INGRESSOS_INICIAIS); setPrincipal(null); setGaleria([]); setErros({});
+    setCampos(INICIAL); setIngressos(INGRESSOS_INICIAIS); setSessoes(SESSOES_INICIAIS); setPrincipal(null); setGaleria([]); setErros({});
   }
 
   const Campo = ({ nome, rotulo, tipo = 'text', erro = erros[nome], classe = '', ...resto }: { nome: keyof typeof INICIAL; rotulo: string; tipo?: string; erro?: string; classe?: string; inputMode?: 'tel' | 'email' }) => (
@@ -150,27 +162,27 @@ export function FormularioCriarEvento({ categorias }: { categorias: Categoria[] 
       <div className="formulario-evento__coluna">
         {Campo({ nome: 'organizador', rotulo: 'Organizador' })}
         {Campo({ nome: 'nome', rotulo: 'Nome do evento' })}
-        {Campo({ nome: 'local', rotulo: 'Local' })}
+        <fieldset className="sessoes-form">
+          <legend>Datas, horários e locais</legend>
+          <p className="sessoes-form__ajuda">Um evento pode ter vários dias, com horários e locais diferentes: adicione uma sessão por dia.</p>
+          {sessoes.map((x, i) => (
+            <div className="sessao" key={i}>
+              <span className="sessao__numero">{sessoes.length > 1 ? `Sessão ${i + 1}` : 'Sessão'}</span>
+              <label className="pilula sessao__data"><input aria-label={`Data da sessão ${i + 1}`} type="date" value={x.data} onChange={(e) => definirSessao(i, 'data', e.target.value)} /></label>
+              <label className="pilula"><span>Das</span><input aria-label={`Hora de início da sessão ${i + 1}`} type="time" value={x.horaInicio} onChange={(e) => definirSessao(i, 'horaInicio', e.target.value)} /></label>
+              <label className="pilula"><span>às</span><input aria-label={`Hora de fim da sessão ${i + 1}`} type="time" value={x.horaFim} onChange={(e) => definirSessao(i, 'horaFim', e.target.value)} /></label>
+              <label className="pilula sessao__local"><input aria-label={`Local da sessão ${i + 1}`} placeholder="Local" value={x.local} onChange={(e) => definirSessao(i, 'local', e.target.value)} /></label>
+              <span className="sessao__accoes">
+                <button type="button" onClick={() => duplicarSessao(i)} disabled={sessoes.length >= MAX_SESSOES} aria-label={`Duplicar a sessão ${i + 1} para o dia seguinte`} title="Duplicar para o dia seguinte">⧉</button>
+                {sessoes.length > 1 && <button type="button" onClick={() => setSessoes((l) => l.filter((_, k) => k !== i))} aria-label={`Remover a sessão ${i + 1}`}>×</button>}
+              </span>
+            </div>
+          ))}
+          <button type="button" className="ingresso-copiar" onClick={adicionarSessao} disabled={sessoes.length >= MAX_SESSOES}>+ Adicionar sessão</button>
+          {erroDe('sessoes') && <em role="alert">{erroDe('sessoes')}</em>}
+        </fieldset>
 
         <div className="linha">
-          <div className="campo-data" data-invalido={erros.dataInicio || erros.dataFim || erros.hora ? '' : undefined}>
-            <button type="button" className="campo-data__botao" aria-expanded={dataAberta} onClick={() => setDataAberta((a) => !a)}>
-              {resumoData || 'Data & Horário'}
-            </button>
-            {dataAberta && (
-              <div className="campo-data__painel" role="group" aria-label="Data e horário">
-                <div className="linha">
-                  {Campo({ nome: 'dataInicio', rotulo: 'Data de início', tipo: 'date', classe: 'campo--visivel' })}
-                  {Campo({ nome: 'dataFim', rotulo: 'Data final (opcional)', tipo: 'date', classe: 'campo--visivel' })}
-                </div>
-                <div className="linha">
-                  {Campo({ nome: 'horaInicio', rotulo: 'Hora de início', tipo: 'time', erro: erros.hora, classe: 'campo--visivel' })}
-                  {Campo({ nome: 'horaFim', rotulo: 'Hora de fim', tipo: 'time', erro: undefined, classe: 'campo--visivel' })}
-                </div>
-                <button type="button" className="botao botao--amarelo botao--pequeno" onClick={() => setDataAberta(false)}>Concluído</button>
-              </div>
-            )}
-          </div>
           <label className="campo">
             <span>Categoria</span>
             <select value={campos.categoria} onChange={definir('categoria')} aria-invalid={!!erros.categoria}>
@@ -188,27 +200,41 @@ export function FormularioCriarEvento({ categorias }: { categorias: Categoria[] 
             {erros.formato && <em role="alert">{erros.formato}</em>}
           </label>
         </div>
-        {(erros.dataInicio || erros.dataFim || erros.hora) && <em role="alert">{erros.dataInicio || erros.dataFim || erros.hora}</em>}
 
         <fieldset className="ingressos-form">
           <legend>Tipos de ingresso</legend>
+          <p className="sessoes-form__ajuda">Crie os tipos que o seu evento precisa (zonas, bancadas, camarotes…). Escolha um nome sugerido ou escreva o seu.</p>
+          <div className="ingressos-form__sugestoes" role="group" aria-label="Sugestões de tipos de ingresso">
+            {PREDEFINIDOS.map((n) => (
+              <button key={n} type="button" onClick={() => adicionarTipo(n)} disabled={ingressos.length >= MAX_TIPOS || ingressos.some((i) => i.nome.trim().toLowerCase() === n.toLowerCase())}>+ {n}</button>
+            ))}
+            <button type="button" onClick={() => adicionarTipo('')} disabled={ingressos.length >= MAX_TIPOS}>+ Outro</button>
+          </div>
           {ingressos.map((i, k) => (
             <div className="ingresso-tipo" key={k}>
-              <label className="pilula">
-                <input aria-label="Nome do ingresso" placeholder="Nome" value={i.nome} onChange={(e) => definirIngresso(k, 'nome', e.target.value)} />
+              <label className="pilula ingresso-tipo__nome">
+                <input aria-label="Nome do ingresso" placeholder="Nome (ex.: Camarote A)" maxLength={40} value={i.nome} onChange={(e) => definirIngresso(k, 'nome', e.target.value)} />
               </label>
-              {ingressos.length > 1 && <button type="button" className="ingresso-tipo__remover" onClick={() => setIngressos((l) => l.filter((_, x) => x !== k))} aria-label={`Remover tipo de ingresso ${i.nome}`}>×</button>}
               <label className="pilula">
                 <input aria-label="Lugares" type="number" min={1} placeholder="0" value={i.lugares} onChange={(e) => definirIngresso(k, 'lugares', e.target.value)} />
                 <span>Lugares</span>
               </label>
               <label className="pilula">
-                <input aria-label="Preço em kwanzas" type="number" min={0} placeholder="0,00" value={i.preco} onChange={(e) => definirIngresso(k, 'preco', e.target.value)} />
+                <input aria-label="Preço em kwanzas" type="number" min={0} placeholder="0" value={i.preco} onChange={(e) => definirIngresso(k, 'preco', e.target.value)} />
                 <span>Kz</span>
               </label>
+              <label className="pilula">
+                <input aria-label="Máximo por compra" type="number" min={1} max={50} value={i.limite} onChange={(e) => definirIngresso(k, 'limite', e.target.value)} />
+                <span>Máx./compra</span>
+              </label>
+              <label className="pilula ingresso-tipo__descricao">
+                <input aria-label="Descrição do ingresso (opcional)" placeholder="Descrição (opcional): zona, o que inclui…" maxLength={160} value={i.descricao} onChange={(e) => definirIngresso(k, 'descricao', e.target.value)} />
+              </label>
+              {ingressos.length > 1 && <button type="button" className="ingresso-tipo__remover" onClick={() => setIngressos((l) => l.filter((_, x) => x !== k))} aria-label={`Remover tipo de ingresso ${i.nome}`}>×</button>}
             </div>
           ))}
-          <button type="button" className="ingresso-copiar" onClick={() => setIngressos((l) => { const u = l[l.length - 1]; return [...l, { ...u, nome: `${u.nome} (cópia)` }]; })}>Copy</button>
+          <button type="button" className="ingresso-copiar" disabled={ingressos.length >= MAX_TIPOS}
+            onClick={() => setIngressos((l) => { const u = l[l.length - 1]; return [...l, { ...u, nome: u.nome ? `${u.nome} (cópia)` : '' }]; })}>Duplicar último tipo</button>
           {erros.ingressos && <em role="alert">{erros.ingressos}</em>}
         </fieldset>
       </div>

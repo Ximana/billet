@@ -2,6 +2,10 @@
 
 Plataforma de venda e gestão de ingressos para Angola. **Next.js 15 (App Router) + TypeScript + PostgreSQL (Prisma)**, tudo no mesmo projecto: interface, API e base de dados.
 
+## 📚 Documentação
+
+Tudo o que uma pessoa nova precisa está em **[`docs/`](docs/README.md)**: primeiros passos, arquitectura, base de dados, API, design system, **implantação no Vercel**, **o que fazer após cada actualização**, variáveis de ambiente, testes, contribuição, operação, pagamentos reais e roadmap. Ver também [`CONTRIBUTING.md`](CONTRIBUTING.md) e [`CHANGELOG.md`](CHANGELOG.md).
+
 ## Arranque
 
 ```bash
@@ -89,7 +93,7 @@ O que foi feito para o site carregar depressa e continuar rápido com mais tráf
   CREATE EXTENSION IF NOT EXISTS pg_trgm;
   CREATE INDEX CONCURRENTLY "Evento_textoPesquisa_trgm" ON "Evento" USING gin ("textoPesquisa" gin_trgm_ops);
   ```
-- **Imagens:** coloque `public/imagens/heroi.jpg` (≤ 200 KB, 1600–1920 px de largura): é a imagem do LCP da página inicial.
+- **Imagens:** o herói da página inicial usa `public/imagens/heroi-esquerda.jpg` e `heroi-direita.jpg` (extraídas do PDF de design); mantenha-as leves (ver `docs/05-design-system.md`).
 - **Ficheiros enviados:** vão para o Cloudinary; os de versões anteriores continuam a ser servidos do disco até serem migrados.
 
 ## Imagens e Cloudinary
@@ -98,7 +102,7 @@ O que foi feito para o site carregar depressa e continuar rápido com mais tráf
 - **Entrega.** `ImagemCloudinary` (`next/image` com carregador próprio) pede à CDN do Cloudinary o tamanho exacto de cada ecrã, em AVIF/WebP (`f_auto,q_auto`), já recortado em 3:4 com foco no conteúdo (`c_lfill,g_auto`). O servidor da aplicação não processa nem serve estas imagens. `preconnect` à CDN no layout.
 - **Envio mais rápido.** O formulário de criar evento reduz as fotos no telemóvel (1600 px, WebP/JPEG) antes de as enviar: poupa dados e tempo em redes lentas.
 - **Robustez.** Envios em paralelo, tudo ou nada: se um falhar, ou se a gravação do evento falhar, os ficheiros já enviados são apagados (sem órfãos). Falhas transitórias do Cloudinary (rede, 5xx, 429) repetem com espera crescente.
-- **Variáveis:** `CLOUDINARY_URL` (ou `CLOUDINARY_CLOUD_NAME` + `CLOUDINARY_API_KEY` + `CLOUDINARY_API_SECRET`), `CLOUDINARY_PASTA` (opcional) e `HEROI_IMAGEM_URL` (opcional, fundo da página inicial).
+- **Variáveis:** `CLOUDINARY_URL` (ou `CLOUDINARY_CLOUD_NAME` + `CLOUDINARY_API_KEY` + `CLOUDINARY_API_SECRET`) e `CLOUDINARY_PASTA` (opcional).
 - **Desenvolvimento e testes** sem `CLOUDINARY_*` usam o disco (`ARMAZENAMENTO_DIR`). Em produção, sem Cloudinary os carregamentos são recusados (o disco costuma ser apagado a cada implantação), salvo `PERMITIR_ARMAZENAMENTO_LOCAL=true` com volume persistente.
 - **Ficheiros antigos** (`/api/ficheiros/…`) continuam a funcionar até serem migrados com `npm run imagens:migrar` (opção `--apagar-locais` remove os locais depois de enviados).
 - **Limite de tamanho:** o envio passa pelo servidor (valida e prepara). Em plataformas com limite de corpo de pedido (ex.: 4,5 MB na Vercel) os vídeos grandes exigem envio directo do navegador ao Cloudinary (carregamento assinado).

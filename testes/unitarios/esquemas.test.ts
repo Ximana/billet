@@ -7,8 +7,9 @@ import {
 const dias = (n: number) => new Date(Date.now() + n * 86_400_000).toISOString().slice(0, 10);
 
 const eventoBase = {
-  organizador: 'Organizador', nome: 'Festival de Teste', local: 'Luanda', dataInicio: dias(30), dataFim: '',
-  horaInicio: '09:00', horaFim: '17:00', categoria: 'teste', formato: 'Presencial', palavrasChave: 'a, b',
+  organizador: 'Organizador', nome: 'Festival de Teste',
+  sessoes: [{ data: dias(30), horaInicio: '09:00', horaFim: '17:00', local: 'Luanda' }],
+  categoria: 'teste', formato: 'Presencial', palavrasChave: 'a, b',
   contacto: '923 456 789', email: 'ORG@Teste.AO', iban: `ao06 ${'0'.repeat(21)}`, descricao: 'Descrição suficientemente longa.',
   ingressos: [{ nome: 'Normal', lugares: '100', preco: '5000' }],
 };
@@ -53,21 +54,34 @@ describe('evento', () => {
     const r = esquemaEvento.parse(eventoBase);
     expect(r.iban).toBe(`AO06${'0'.repeat(21)}`);
     expect(r.email).toBe('org@teste.ao');
-    expect(r.ingressos[0]).toEqual({ nome: 'Normal', lugares: 100, preco: 5000 });
+    expect(r.ingressos[0]).toEqual({ nome: 'Normal', descricao: undefined, lugares: 100, preco: 5000, limiteCompra: 10 });
   });
   const falha = (alteracao: object) => {
     const r = esquemaEvento.safeParse({ ...eventoBase, ...alteracao });
     return r.success ? null : r.error.issues[0].path[0];
   };
-  it('rejeita data de início no passado', () => expect(falha({ dataInicio: '2020-01-01' })).toBe('dataInicio'));
-  it('rejeita data final anterior à inicial', () => expect(falha({ dataFim: dias(10) })).toBe('dataFim'));
+  const sessao = (data: string, horaInicio = '09:00', horaFim = '17:00', local = 'Luanda') => ({ data, horaInicio, horaFim, local });
+  it('rejeita sessões com data no passado', () => expect(falha({ sessoes: [sessao('2020-01-01')] })).toBe('sessoes'));
+  it('aceita vários dias, horários e locais', () => {
+    const r = esquemaEvento.safeParse({ ...eventoBase, sessoes: [sessao(dias(30)), sessao(dias(31), '14:00', '22:00', 'Benguela'), sessao(dias(32), '10:00', '12:00', 'Huambo')] });
+    expect(r.success).toBe(true);
+  });
+  it('rejeita sessões repetidas e sem sessões', () => {
+    expect(falha({ sessoes: [sessao(dias(30)), sessao(dias(30))] })).toBe('sessoes');
+    expect(falha({ sessoes: [] })).toBe('sessoes');
+  });
+  it('rejeita sessão com fim antes do início', () => expect(falha({ sessoes: [sessao(dias(30), '18:00', '09:00')] })).toBe('sessoes'));
+  it('aceita tipos de ingresso personalizados com descrição e limite', () => {
+    const r = esquemaEvento.parse({ ...eventoBase, ingressos: [{ nome: 'Camarote A', descricao: 'Vista para o palco, bebida incluída', lugares: 20, preco: 150000, limiteCompra: 4 }] });
+    expect(r.ingressos[0]).toMatchObject({ nome: 'Camarote A', descricao: 'Vista para o palco, bebida incluída', limiteCompra: 4 });
+  });
   it('rejeita tipos de ingresso com o mesmo nome', () => {
     expect(falha({ ingressos: [{ nome: 'VIP', lugares: 1, preco: 1 }, { nome: 'vip', lugares: 1, preco: 2 }] })).toBe('ingressos');
   });
   it('rejeita IBAN, formato e hora inválidos', () => {
     expect(falha({ iban: 'AO06123' })).toBe('iban');
     expect(falha({ formato: 'Outro' })).toBe('formato');
-    expect(falha({ horaInicio: '25:00' })).toBe('horaInicio');
+    expect(falha({ sessoes: [sessao(dias(30), '25:00')] })).toBe('sessoes');
   });
   it('rejeita preços negativos e lugares a zero', () => {
     expect(falha({ ingressos: [{ nome: 'A', lugares: 0, preco: 1 }] })).toBe('ingressos');

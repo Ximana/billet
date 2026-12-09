@@ -9,8 +9,15 @@ import { apagarFicheiros, guardarFicheiros } from '../armazenamento';
 import type { DadosEvento } from '../validacao/esquemas';
 import { invalidarCatalogo, invalidarEvento } from '../cache/invalidar';
 import { gerarCodigoIngresso } from './ingressos';
+import { ordenarSessoes, resumirSessoes } from '@/utilitarios/sessoes';
+import { agoraEmLuanda, dataRelatorio, nomeSeguro } from '../relatorios/formato';
+import type { DadosRelatorio } from '../relatorios/tipos';
 
-export const incluirEvento = { categoria: true, tiposIngresso: { orderBy: { preco: 'asc' } } } satisfies Prisma.EventoInclude;
+export const incluirEvento = {
+  categoria: true,
+  tiposIngresso: { orderBy: { preco: 'asc' } },
+  sessoes: { orderBy: [{ data: 'asc' }, { horaInicio: 'asc' }] },
+} satisfies Prisma.EventoInclude;
 const incluir = incluirEvento;
 type EventoBD = Prisma.EventoGetPayload<{ include: typeof incluirEvento }>;
 
@@ -24,17 +31,18 @@ const GRADIENTES = [
 
 const dia = (d: Date) => d.toISOString().slice(0, 10);
 const data = (iso: string) => new Date(`${iso}T00:00:00Z`);
-const hora = (h: string) => h.replace(':', 'h');
 
 export function paraEvento(e: EventoBD): Evento {
   return {
     id: e.slug, titulo: e.titulo, local: e.local, categoria: e.categoria.slug, categoriaNome: e.categoria.nome, formato: FORMATO_PARA_UI[e.formato],
-    dataInicio: dia(e.dataInicio), dataFim: e.dataFim ? dia(e.dataFim) : undefined, horario: e.horario, descricao: e.descricao,
+    dataInicio: dia(e.dataInicio), dataFim: e.dataFim ? dia(e.dataFim) : undefined, horario: e.horario,
+    sessoes: e.sessoes.map((s) => ({ data: dia(s.data), horaInicio: s.horaInicio, horaFim: s.horaFim, local: s.local })),
+    descricao: e.descricao,
     organizador: { nome: e.nomeOrganizador, email: e.emailOrganizador, contacto: e.contactoOrganizador },
     palavrasChave: e.palavrasChave, gradiente: e.gradiente, imagem: e.imagemPrincipal ?? undefined,
     estado: e.estado, motivoRecusa: e.motivoRecusa ?? undefined, vendasEncerradas: e.vendasEncerradas,
     ingressos: e.tiposIngresso.map((t) => ({
-      id: t.id, nome: t.nome, preco: t.preco, lugares: t.lugares, vendidos: t.vendidos, oferecidos: t.oferecidos,
+      id: t.id, nome: t.nome, descricao: t.descricao ?? undefined, limiteCompra: t.limiteCompra, preco: t.preco, lugares: t.lugares, vendidos: t.vendidos, oferecidos: t.oferecidos,
       disponiveis: Math.max(t.lugares - t.vendidos - t.oferecidos - t.reservados, 0),
     })),
   };
@@ -146,20 +154,23 @@ export async function criarEvento(
   const [imagemPrincipal, ...urlsGaleria] = await guardarFicheiros([principal, ...fotos, ...videos]);
   const palavrasChave = d.palavrasChave.split(',').map((p) => p.trim()).filter(Boolean).slice(0, 15);
   const slug = criarSlug(d.nome);
+  const sessoes = ordenarSessoes(d.sessoes);
+  const resumo = resumirSessoes(sessoes);
 
   let criado: EventoBD;
   try {
     criado = await bd.evento.create({
       data: {
-        slug, titulo: d.nome, local: d.local, formato: FORMATO_PARA_BD[d.formato],
-        dataInicio: data(d.dataInicio), dataFim: d.dataFim ? data(d.dataFim) : null,
-        horario: `${hora(d.horaInicio)} - ${hora(d.horaFim)}`, descricao: d.descricao, palavrasChave,
-        textoPesquisa: normalizar([d.nome, d.local, d.organizador, ...palavrasChave].join(' ')),
+        slug, titulo: d.nome, local: resumo.local, formato: FORMATO_PARA_BD[d.formato],
+        dataInicio: data(resumo.dataInicio), dataFim: resumo.dataFim ? data(resumo.dataFim) : null,
+        horario: resumo.horario, descricao: d.descricao, palavrasChave,
+        textoPesquisa: normalizar([d.nome, ...sessoes.map((s) => s.local), d.organizador, ...palavrasChave].join(' ')),
+        sessoes: { create: sessoes.map((s, ordem) => ({ data: data(s.data), horaInicio: s.horaInicio, horaFim: s.horaFim, local: s.local, ordem })) },
         gradiente: GRADIENTES[Math.floor(Math.random() * GRADIENTES.length)],
         imagemPrincipal, galeria: urlsGaleria,
         nomeOrganizador: d.organizador, emailOrganizador: d.email, contactoOrganizador: d.contacto, iban: d.iban,
         categoriaId: categoria.id, donoId,
-        tiposIngresso: { create: d.ingressos.map((t) => ({ nome: t.nome, preco: t.preco, lugares: t.lugares })) },
+        tiposIngresso: { create: d.ingressos.map((t) => ({ nome: t.nome, descricao: t.descricao ?? null, preco: t.preco, lugares: t.lugares, limiteCompra: t.limiteCompra })) },
       },
       include: incluir,
     });
@@ -209,12 +220,53 @@ export async function oferecerIngressos(
   }));
 }
 
+/** Reúne os números do relatório de vendas de um evento (usados pelo PDF, Excel e CSV). */
+export async function dadosRelatorio(slug: string, utilizadorId: string, admin = false): Promise<DadosRelatorio> {
+  const e = await obterGeridoBD(slug, utilizadorId, admin);
+  // Receita por método: só pedidos PAGOS; conta apenas as linhas deste evento (um pedido pode juntar vários eventos).
+  const itens = await bd.itemPedido.findMany({
+    where: { tipoIngresso: { eventoId: e.id }, pedido: { estado: 'PAGO' } },
+    select: { quantidade: true, precoUnitario: true, pedido: { select: { pagamentos: { where: { estado: 'CONFIRMADO' }, select: { metodo: true }, take: 1 } } } },
+  });
+  let referencia = 0;
+  let multicaixaExpress = 0;
+  for (const i of itens) {
+    const valor = i.quantidade * i.precoUnitario;
+    const metodo = i.pedido.pagamentos[0]?.metodo;
+    if (metodo === 'REFERENCIA') referencia += valor;
+    else if (metodo === 'MULTICAIXA_EXPRESS') multicaixaExpress += valor;
+  }
+  const oferta = e.tiposIngresso.reduce((s, t) => s + t.oferecidos * t.preco, 0);
+  const tipos = e.tiposIngresso.map((t) => {
+    const ingressos = t.vendidos + t.oferecidos;
+    return { nome: t.nome, preco: t.preco, ingressos, pessoas: ingressos, total: ingressos * t.preco };
+  });
+  const sessoes = e.sessoes.map((s) => ({ data: dia(s.data), horaInicio: s.horaInicio, horaFim: s.horaFim, local: s.local }));
+  const ultima = sessoes[sessoes.length - 1];
+  const agora = agoraEmLuanda();
+  return {
+    evento: e.titulo, organizacao: e.nomeOrganizador, sessoes,
+    periodoVenda: {
+      de: `${dataRelatorio(dia(e.criadoEm))}  00:00:00`,
+      ate: ultima ? `${dataRelatorio(ultima.data)}  ${ultima.horaFim}:00` : `${dataRelatorio(agora.isoData)}  ${agora.hora}`,
+    },
+    tipos,
+    totais: { ingressos: tipos.reduce((s, t) => s + t.ingressos, 0), pessoas: tipos.reduce((s, t) => s + t.pessoas, 0), total: tipos.reduce((s, t) => s + t.total, 0) },
+    pagamentos: { referencia, multicaixaExpress, oferta, efectivo: referencia + multicaixaExpress },
+    geradoEm: { data: agora.data, hora: agora.hora },
+  };
+}
+
+export const nomeFicheiroRelatorio = (d: DadosRelatorio, extensao: string) => `relatorio-${nomeSeguro(d.evento)}.${extensao}`;
+
 export async function gerarRelatorioCsv(slug: string, utilizadorId: string): Promise<{ nome: string; csv: string }> {
   const e = await obterGeridoBD(slug, utilizadorId);
   const linhas: (string | number)[][] = [
-    ['Evento', e.titulo], ['Organizador', e.nomeOrganizador], ['Local', e.local], [],
-    ['Tipo', 'Preço (Kz)', 'Lugares', 'Vendidos', 'Oferecidos', 'Disponíveis', 'Total vendido (Kz)'],
-    ...e.tiposIngresso.map((t) => [t.nome, t.preco, t.lugares, t.vendidos, t.oferecidos,
+    ['Evento', e.titulo], ['Organizador', e.nomeOrganizador], [],
+    ['Sessão', 'Data', 'Início', 'Fim', 'Local'],
+    ...e.sessoes.map((s, i) => [i + 1, dia(s.data), s.horaInicio, s.horaFim, s.local]), [],
+    ['Tipo', 'Descrição', 'Preço (Kz)', 'Lugares', 'Vendidos', 'Oferecidos', 'Disponíveis', 'Total vendido (Kz)'],
+    ...e.tiposIngresso.map((t) => [t.nome, t.descricao ?? '', t.preco, t.lugares, t.vendidos, t.oferecidos,
       Math.max(t.lugares - t.vendidos - t.oferecidos - t.reservados, 0), t.preco * t.vendidos]),
     [],
     ['Total vendido (Kz)', e.tiposIngresso.reduce((s, t) => s + t.preco * t.vendidos, 0)],

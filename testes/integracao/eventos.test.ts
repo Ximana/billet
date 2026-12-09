@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { lerFicheiro } from '@/servidor/armazenamento';
 import { criarPedido } from '@/servidor/servicos/pedidos';
 import {
-  alterarVendas, criarEvento, gerarRelatorioCsv, listarDestaques, listarResumos, obterEventoPublicado, oferecerIngressos,
+  alterarVendas, criarEvento, dadosRelatorio, gerarRelatorioCsv, listarDestaques, listarResumos, obterEventoPublicado, oferecerIngressos,
 } from '@/servidor/servicos/eventos';
 import { esquemaEvento } from '@/servidor/validacao/esquemas';
 import { bd, limparBd } from '../ajuda/bd';
@@ -10,15 +10,17 @@ import { limparEmails, ultimoEmail } from '../ajuda/emails';
 import { erroDeAsync } from '../ajuda/erros';
 import { criarEventoDemo, criarUtilizador, obterCategoriaTeste, tipoDe } from '../ajuda/fabricas';
 import { imagemPng } from '../ajuda/ficheiros';
+import { gerarPdf } from '@/servidor/relatorios/pdf';
+import { gerarXlsx } from '@/servidor/relatorios/xlsx';
 
 type Utilizador = Awaited<ReturnType<typeof criarUtilizador>>;
 let dono: Utilizador;
 
 const png = imagemPng;
 const dadosEvento = () => esquemaEvento.parse({
-  organizador: 'Organizador', nome: 'Festival de Teste', local: 'Luanda',
-  dataInicio: new Date(Date.now() + 30 * 86_400_000).toISOString().slice(0, 10), dataFim: '',
-  horaInicio: '09:00', horaFim: '17:00', categoria: 'teste', formato: 'Presencial', palavrasChave: 'música, festa',
+  organizador: 'Organizador', nome: 'Festival de Teste',
+  sessoes: [{ data: new Date(Date.now() + 30 * 86_400_000).toISOString().slice(0, 10), horaInicio: '09:00', horaFim: '17:00', local: 'Luanda' }],
+  categoria: 'teste', formato: 'Presencial', palavrasChave: 'música, festa',
   contacto: '923456789', email: 'org@teste.ao', iban: `AO06${'0'.repeat(21)}`, descricao: 'Descrição suficientemente longa.',
   ingressos: [{ nome: 'Normal', lugares: 100, preco: 5000 }],
 });
@@ -208,13 +210,71 @@ describe('gestão das vendas', () => {
   });
 });
 
+describe('eventos com várias sessões e ingressos personalizados', () => {
+  beforeEach(async () => { await obterCategoriaTeste(); });
+
+  it('guarda cada sessão e calcula o resumo (datas, horário e local)', async () => {
+    const dia = (n: number) => new Date(Date.now() + n * 86_400_000).toISOString().slice(0, 10);
+    const dados = esquemaEvento.parse({
+      ...dadosEvento(),
+      sessoes: [
+        { data: dia(32), horaInicio: '18:00', horaFim: '22:00', local: 'Benguela' },
+        { data: dia(30), horaInicio: '09:00', horaFim: '12:00', local: 'Luanda' },
+        { data: dia(31), horaInicio: '09:00', horaFim: '12:00', local: 'Luanda' },
+      ],
+      ingressos: [
+        { nome: 'Camarote', descricao: 'Zona lateral com bebida incluída', lugares: 20, preco: 150000, limiteCompra: 4 },
+        { nome: 'Bancada Norte', lugares: 300, preco: 8000 },
+      ],
+    });
+    const e = await criarEvento(dono.id, dados, png(), []);
+    expect(e.sessoes.map((s) => s.data)).toEqual([dia(30), dia(31), dia(32)]); // por ordem cronológica
+    expect(e).toMatchObject({ local: 'Vários locais', horario: 'Vários horários', dataInicio: dia(30), dataFim: dia(32) });
+    expect(e.ingressos.find((t) => t.nome === 'Camarote')).toMatchObject({ descricao: 'Zona lateral com bebida incluída', limiteCompra: 4 });
+    expect(e.ingressos.find((t) => t.nome === 'Bancada Norte')).toMatchObject({ limiteCompra: 10 });
+  });
+});
+
+describe('relatórios PDF e Excel', () => {
+  it('somam vendas por tipo, método de pagamento e ofertas', async () => {
+    const e = await criarEventoDemo({ donoId: dono.id, tipos: [{ nome: 'Normal', preco: 10000, lugares: 20, vendidos: 3 }, { nome: 'VIP', preco: 50000, lugares: 5, vendidos: 1 }] });
+    const comprador = await criarUtilizador();
+    const pagar = async (tipo: ReturnType<typeof tipoDe>, quantidade: number, metodo: 'REFERENCIA' | 'MULTICAIXA_EXPRESS') => {
+      const total = tipo.preco * quantidade;
+      const pedido = await bd.pedido.create({ data: { utilizadorId: comprador.id, estado: 'PAGO', total, expiraEm: new Date(), itens: { create: [{ tipoIngressoId: tipo.id, quantidade, precoUnitario: tipo.preco }] } } });
+      await bd.pagamento.create({ data: { pedidoId: pedido.id, metodo, estado: 'CONFIRMADO', montante: total, expiraEm: new Date() } });
+    };
+    await pagar(tipoDe(e, 'Normal'), 2, 'REFERENCIA');
+    await pagar(tipoDe(e, 'Normal'), 1, 'MULTICAIXA_EXPRESS');
+    await pagar(tipoDe(e, 'VIP'), 1, 'REFERENCIA');
+    await oferecerIngressos(e.slug, dono.id, { tipoId: tipoDe(e, 'Normal').id, quantidade: 2, email: 'oferta@teste.ao' });
+
+    const d = await dadosRelatorio(e.slug, dono.id);
+    expect(d.tipos.find((t) => t.nome === 'Normal')).toMatchObject({ ingressos: 5, pessoas: 5, total: 50000 }); // 3 vendidos + 2 oferecidos
+    expect(d.pagamentos).toEqual({ referencia: 70000, multicaixaExpress: 10000, oferta: 20000, efectivo: 80000 });
+    expect(d.totais.total).toBe(100000);
+
+    const pdf = gerarPdf(d);
+    expect(pdf.subarray(0, 5).toString()).toBe('%PDF-');
+    expect(pdf.subarray(-5).toString()).toBe('%%EOF');
+    const xlsx = gerarXlsx(d);
+    expect(xlsx.subarray(0, 2).toString()).toBe('PK');
+  });
+
+  it('não geram relatórios de eventos de outros', async () => {
+    const e = await criarEventoDemo({ donoId: dono.id });
+    const intruso = await criarUtilizador();
+    expect(await erroDeAsync(dadosRelatorio(e.slug, intruso.id))).toMatchObject({ estado: 404 });
+  });
+});
+
 describe('relatório CSV', () => {
   it('inclui totais e previsão, com BOM para abrir bem no Excel', async () => {
     const e = await criarEventoDemo({ donoId: dono.id, tipos: [{ nome: 'Normal', preco: 10000, lugares: 10, vendidos: 3 }, { nome: 'VIP', preco: 50000, lugares: 2, vendidos: 1 }] });
     const { nome, csv } = await gerarRelatorioCsv(e.slug, dono.id);
     expect(nome).toBe(`relatorio-${e.slug}.csv`);
     expect(csv.startsWith('\uFEFF')).toBe(true);
-    expect(csv).toContain('"Tipo";"Preço (Kz)"');
+    expect(csv).toContain('"Tipo";"Descrição";"Preço (Kz)"');
     expect(csv).toContain('"Total vendido (Kz)";"80000"'); // 3×10000 + 1×50000
     expect(csv).toContain('"Previsão de venda (Kz)";"200000"'); // 10×10000 + 2×50000
   });

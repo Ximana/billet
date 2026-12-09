@@ -85,6 +85,16 @@ describe('criarPedido', () => {
   });
 });
 
+describe('limite de compra personalizado', () => {
+  it('respeita o limite definido para o tipo de ingresso', async () => {
+    const e = await criarEventoDemo({ donoId: dono.id, tipos: [{ nome: 'Camarote', preco: 1, lugares: 100 }] });
+    const t = tipoDe(e, 'Camarote');
+    await bd.tipoIngresso.update({ where: { id: t.id }, data: { limiteCompra: 4 } });
+    expect(await erroDeAsync(criarPedido(comprador.id, [{ eventoId: e.slug, tipoId: t.id, quantidade: 5 }]))).toMatchObject({ estado: 422 });
+    await expect(criarPedido(comprador.id, [{ eventoId: e.slug, tipoId: t.id, quantidade: 4 }])).resolves.toBeTruthy();
+  });
+});
+
 describe('reservas expiradas', () => {
   it('devolvem os lugares ao stock e expiram os pagamentos pendentes', async () => {
     const e = await criarEventoDemo({ donoId: dono.id });

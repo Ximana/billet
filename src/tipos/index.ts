@@ -6,12 +6,26 @@ export type EstadoPagamento = 'PENDENTE' | 'CONFIRMADO' | 'FALHADO' | 'EXPIRADO'
 export interface TipoIngresso {
   id: string;
   nome: string;
+  /** Texto livre mostrado ao comprador (ex.: zona, o que inclui). */
+  descricao?: string;
+  /** Máximo por compra. */
+  limiteCompra: number;
   preco: number;
   lugares: number;
   vendidos: number;
   oferecidos: number;
   /** Lugares ainda livres (já desconta vendidos, oferecidos e reservas em curso). */
   disponiveis: number;
+}
+
+/** Uma sessão do evento: dia, horário e local próprios (eventos de vários dias ou em vários sítios). */
+export interface Sessao {
+  /** AAAA-MM-DD */
+  data: string;
+  /** HH:MM */
+  horaInicio: string;
+  horaFim: string;
+  local: string;
 }
 
 export interface Organizador {
@@ -31,6 +45,8 @@ export interface Evento {
   dataInicio: string;
   dataFim?: string;
   horario: string;
+  /** Todas as sessões, por ordem cronológica. `local`, `dataInicio`, `dataFim` e `horario` são o resumo delas. */
+  sessoes: Sessao[];
   descricao: string;
   organizador: Organizador;
   categoriaNome: string;

@@ -23,6 +23,7 @@ export default defineConfig({
     testTimeout: 20_000,
     env: {
       DATABASE_URL: env.DATABASE_URL_TESTE ?? 'postgresql://sem-base-de-testes/nenhuma',
+      DIRECT_URL: env.DATABASE_URL_TESTE ?? 'postgresql://sem-base-de-testes/nenhuma',
       DATABASE_URL_TESTE: env.DATABASE_URL_TESTE ?? '',
       SESSAO_SEGREDO: 'segredo-de-testes-com-mais-de-32-caracteres!!',
       PAGAMENTOS_FORNECEDOR: 'simulado',

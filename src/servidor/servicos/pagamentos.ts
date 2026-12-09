@@ -30,7 +30,7 @@ export async function iniciarPagamento(utilizadorId: string, dados: Dados): Prom
   });
   const pedidoFornecedor = { pagamentoId: criado.id, montante: criado.montante, descricao: `Billet — pedido ${pedido.id}` };
 
-    try {
+  try {
     const resultado: { referenciaExterna: string; entidade?: string; referencia?: string } =
       dados.metodo === 'MULTICAIXA_EXPRESS'
         ? await fornecedor.iniciarExpress(pedidoFornecedor, dados.telemovel)

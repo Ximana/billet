@@ -39,9 +39,10 @@ export async function criarEventoDemo(o: OpcoesEvento) {
       nomeOrganizador: 'Organizador Teste', emailOrganizador: 'org@teste.ao', contactoOrganizador: '922222222',
       iban: `AO06${'0'.repeat(21)}`, estado: o.estado ?? 'PUBLICADO', vendasEncerradas: o.vendasEncerradas ?? false,
       categoriaId: categoria.id, donoId: o.donoId,
+      sessoes: { create: [{ data: new Date('2030-05-10T00:00:00Z'), horaInicio: '09:00', horaFim: '17:00', local: 'Luanda' }] },
       tiposIngresso: { create: (o.tipos ?? [{ nome: 'Normal', preco: 10000, lugares: 10 }]).map((t) => ({ nome: t.nome, preco: t.preco, lugares: t.lugares, vendidos: t.vendidos ?? 0 })) },
     },
-    include: { tiposIngresso: { orderBy: { preco: 'asc' } } },
+    include: { tiposIngresso: { orderBy: { preco: 'asc' } }, sessoes: true },
   });
 }
 

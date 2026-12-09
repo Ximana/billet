@@ -5,7 +5,7 @@ import { useState, type FormEvent } from 'react';
 import { Modal } from '@/componentes/ui/Modal';
 import { ErroApi, mensagemDeErro, pedirApi } from '@/servicos/api';
 import type { Evento } from '@/tipos';
-import { formatarDataBarras, formatarKz, listarDias } from '@/utilitarios/formatar';
+import { formatarDataBarras, formatarKz } from '@/utilitarios/formatar';
 import { resumoVendas } from '@/utilitarios/eventos';
 import { emailValido } from '@/utilitarios/validacao';
 
@@ -19,8 +19,7 @@ export function PainelGestao({ evento, categoria }: { evento: Evento; categoria:
   const base = `/api/gestao/eventos/${evento.id}`;
   const encerradas = evento.vendasEncerradas;
   const { porTipo, totalVendido, previsao } = resumoVendas(evento);
-  const dias = listarDias(evento.dataInicio, evento.dataFim);
-  const [horaInicio, horaFim] = evento.horario.split(' - ');
+  const variosLocais = new Set(evento.sessoes.map((s) => s.local)).size > 1;
   const publicado = evento.estado === 'PUBLICADO';
 
   async function alterarVendas(encerrar: boolean) {
@@ -63,14 +62,18 @@ export function PainelGestao({ evento, categoria }: { evento: Evento; categoria:
       <dl className="gestao__detalhes">
         <div><dt>Organizador:</dt><dd>{evento.organizador.nome}</dd></div>
         <div><dt>Nome do evento:</dt><dd>{evento.titulo}</dd></div>
-        <div><dt>Local:</dt><dd>{evento.local}</dd></div>
+        {!variosLocais && <div><dt>Local:</dt><dd>{evento.local}</dd></div>}
         <div><dt>Categoria:</dt><dd>{categoria}</dd></div>
         <div><dt>Formato:</dt><dd>{evento.formato}</dd></div>
         <div>
           <dt>Data &amp; Horário:</dt>
           <dd className="gestao__dias">
-            {dias.map((d, i) => (
-              <span key={d}><strong>Dia {i + 1}</strong>{formatarDataBarras(d)}<br />{horaInicio}{horaFim ? ` - ${horaFim}` : ''}</span>
+            {evento.sessoes.map((s, i) => (
+              <span key={`${s.data}-${s.horaInicio}-${i}`}>
+                <strong>{evento.sessoes.length > 1 ? `Sessão ${i + 1}` : 'Sessão'}</strong>
+                {formatarDataBarras(s.data)}<br />{s.horaInicio} - {s.horaFim}
+                {variosLocais && <><br /><em className="gestao__local">{s.local}</em></>}
+              </span>
             ))}
           </dd>
         </div>
@@ -101,7 +104,15 @@ export function PainelGestao({ evento, categoria }: { evento: Evento; categoria:
           {encerradas
             ? <button type="button" className="botao botao--verde" disabled={aTrabalhar || !publicado} onClick={() => alterarVendas(false)}>Reabrir as vendas</button>
             : <button type="button" className="botao botao--vermelho" disabled={!publicado} onClick={() => { setErro(''); setModal('encerrar'); }}>Encerrar as vendas</button>}
-          <a className="botao botao--cinza" href={`${base}/relatorio`} download>Gerar relatório</a>
+          <details className="relatorio-menu">
+            <summary className="botao botao--cinza">Gerar relatório</summary>
+            <div className="relatorio-menu__lista">
+              {([['pdf', 'PDF (com logótipo)'], ['xlsx', 'Excel (.xlsx)'], ['csv', 'CSV']] as const).map(([formato, rotulo]) => (
+                <a key={formato} href={`${base}/relatorio?formato=${formato}`} download
+                  onClick={(e) => e.currentTarget.closest('details')?.removeAttribute('open')}>{rotulo}</a>
+              ))}
+            </div>
+          </details>
           <button type="button" className="botao botao--verde-claro" disabled={!publicado} onClick={() => { setErro(''); setModal('oferecer'); }}>Oferecer ingresso</button>
         </div>
       </div>
