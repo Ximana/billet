@@ -17,6 +17,8 @@ export function Rodape() {
           <Link href="/categorias">Categorias</Link>
           <Link href="/sobre">Sobre a Billet</Link>
           <Link href="/vender">Vender Billet</Link>
+          <Link href="/lugares">Lugares para evento</Link>
+          <Link href="/publicitar">Publicitar</Link>
         </nav>
         <div>
           <h2>Contacte-nos</h2>

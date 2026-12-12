@@ -103,8 +103,23 @@ function DetalhesIngresso({ ingresso: i, detalhe }: { ingresso: Ingresso; detalh
         <dt>Local</dt><dd>{i.local}</dd>
         {detalhe.estado === 'pronto' && (
           <>
-            <dt>Categoria</dt><dd>{detalhe.evento.categoriaNome}</dd>
-            <dt>Formato</dt><dd>{detalhe.evento.formato}</dd>
+            {detalhe.evento.sessoes.length > 1 ? (
+              <>
+                <dt>Sessões</dt>
+                <dd>
+                  {detalhe.evento.sessoes.map((s, k) => (
+                    <span key={`${s.data}-${s.horaInicio}-${k}`} style={{ display: 'block' }}>
+                      {formatarPeriodoExtenso(s.data)}, {s.horaInicio.replace(':', 'h')} - {s.horaFim.replace(':', 'h')}: {s.categoriaNome} · {s.formato} ({s.local})
+                    </span>
+                  ))}
+                </dd>
+              </>
+            ) : (
+              <>
+                <dt>Categoria</dt><dd>{detalhe.evento.categoriaNome}</dd>
+                <dt>Formato</dt><dd>{detalhe.evento.formato}</dd>
+              </>
+            )}
           </>
         )}
       </dl>

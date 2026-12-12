@@ -1,0 +1,49 @@
+import type { Metadata } from 'next';
+import Link from 'next/link';
+import { BotaoAccao } from '@/componentes/administracao/BotaoAccao';
+import { BotaoDecidirComMotivo } from '@/componentes/administracao/BotaoDecidirComMotivo';
+import { exigirAdminPagina } from '@/servidor/autenticacao/sessao';
+import { listarEspacosAdmin } from '@/servidor/servicos/espacos';
+import { ROTULO_ESPACO } from '@/utilitarios/espacos';
+import { formatarKz } from '@/utilitarios/formatar';
+
+export const metadata: Metadata = { title: 'Lugares' };
+export const dynamic = 'force-dynamic';
+
+const ESTADOS = ['PENDENTE', 'PUBLICADO', 'RECUSADO', 'ARQUIVADO'] as const;
+
+export default async function PaginaLugaresAdmin({ searchParams }: { searchParams: Promise<{ estado?: string }> }) {
+  await exigirAdminPagina('/administracao/lugares');
+  const { estado: bruto } = await searchParams;
+  const estado = ESTADOS.find((e) => e === bruto) ?? 'PENDENTE';
+  const lista = await listarEspacosAdmin(estado);
+  const url = (id: string) => `/api/admin/espacos/${id}/decisao`;
+  return (
+    <>
+      <div className="admin__filtros" role="tablist">
+        {ESTADOS.map((e) => <Link key={e} href={`/administracao/lugares?estado=${e}`} className={e === estado ? 'activa' : undefined}>{ROTULO_ESPACO[e]}</Link>)}
+      </div>
+      {lista.length === 0 ? <p className="vazio">Nenhum espaço neste estado.</p> : (
+        <ul className="admin__lista">
+          {lista.map((e) => (
+            <li key={e.id} className="admin__item">
+              <div className="admin__item-cabecalho">
+                <div>
+                  <h2><Link href={`/lugares/${e.id}`}>{e.nome}</Link></h2>
+                  <p>{e.tipo} · {e.cidade}, {e.provincia} · {e.capacidade} pessoas · {e.preco ? formatarKz(e.preco) : 'sob consulta'}</p>
+                  <p>{e.dono.nome} · {e.dono.email} · {e.contacto}</p>
+                  <p>{e.descricao}</p>
+                  {e.motivoRecusa && <p className="admin__motivo">Motivo: {e.motivoRecusa}</p>}
+                </div>
+                <div className="admin__accoes">
+                  {(estado === 'PENDENTE' || estado === 'RECUSADO') && <BotaoAccao url={url(e.id)} corpo={{ decisao: 'PUBLICADO' }} rotulo="Aprovar" />}
+                  {(estado === 'PENDENTE' || estado === 'PUBLICADO') && <BotaoDecidirComMotivo url={url(e.id)} decisao="RECUSADO" rotulo={estado === 'PUBLICADO' ? 'Retirar' : 'Recusar'} titulo={`Recusar ${e.nome}`} />}
+                </div>
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+    </>
+  );
+}

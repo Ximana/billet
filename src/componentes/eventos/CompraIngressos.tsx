@@ -65,11 +65,11 @@ export function CompraIngressos({ evento }: { evento: Evento }) {
         </button>
         <button type="button" className="botao botao--amarelo" disabled={semSelecao || encerrado}
           onClick={() => { adicionar(itens); setQuantidades({}); setAdicionado(true); }}>
-          Adicionar no carrinho
+          Carrinho
         </button>
         <button type="button" className="botao botao--vermelho" disabled={semSelecao}
           onClick={() => { setQuantidades({}); setAdicionado(false); }}>
-          Descartar a compra
+          Descartar
         </button>
       </div>
 

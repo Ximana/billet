@@ -47,6 +47,15 @@ enum EstadoPagamento {
 enum OrigemIngresso {
   COMPRA
   OFERTA
+  /// Vendido à porta pelo organizador («Comprar na porta»).
+  PORTA
+}
+
+enum EstadoEspaco {
+  PENDENTE
+  PUBLICADO
+  RECUSADO
+  ARQUIVADO
 }
 
 model Utilizador {
@@ -66,6 +75,9 @@ model Utilizador {
   eventos          Evento[]
   pedidos          Pedido[]
   ingressos        Ingresso[]
+  campanhas        Campanha[]
+  influenciador    Influenciador?
+  espacos          Espaco[]
 }
 
 model Categoria {
@@ -75,6 +87,8 @@ model Categoria {
   gradiente String
   ordem     Int      @default(0)
   eventos   Evento[]
+  sessoes   SessaoEvento[]
+  campanhas Campanha[]
 }
 
 model Evento {
@@ -82,6 +96,7 @@ model Evento {
   slug               String       @unique
   titulo             String
   local              String
+  /// RESUMO: formato comum a todas as sessões; se forem diferentes, HIBRIDO. O formato real está em `SessaoEvento.formato`.
   formato            Formato
   dataInicio         DateTime     @db.Date
   dataFim            DateTime?    @db.Date
@@ -103,6 +118,7 @@ model Evento {
   vendasEncerradas   Boolean      @default(false)
   destaque           Boolean      @default(false)
   criadoEm           DateTime     @default(now())
+  /// RESUMO: categoria da primeira sessão (a categoria real de cada sessão está em `SessaoEvento.categoria`).
   categoria          Categoria    @relation(fields: [categoriaId], references: [id])
   categoriaId        String
   dono               Utilizador   @relation(fields: [donoId], references: [id])
@@ -118,8 +134,9 @@ model Evento {
   @@index([donoId])
 }
 
-/// Um evento pode ter várias sessões: dias, horários e locais diferentes.
-/// `Evento.dataInicio/dataFim/horario/local` guardam o RESUMO calculado a partir das sessões (cartões, pesquisa, emails).
+/// Um evento pode ter várias sessões: dias, horários, locais, categorias e formatos diferentes
+/// (ex.: 3 dias presenciais e 1 online). `Evento.dataInicio/dataFim/horario/local/formato/categoriaId` guardam o RESUMO
+/// calculado a partir das sessões (cartões, pesquisa, emails).
 model SessaoEvento {
   id         String   @id @default(cuid())
   evento     Evento   @relation(fields: [eventoId], references: [id], onDelete: Cascade)
@@ -128,9 +145,13 @@ model SessaoEvento {
   horaInicio String
   horaFim    String
   local      String
+  formato    Formato
+  categoria  Categoria @relation(fields: [categoriaId], references: [id])
+  categoriaId String
   ordem      Int      @default(0)
 
   @@index([eventoId, data])
+  @@index([categoriaId])
 }
 
 model TipoIngresso {
@@ -162,6 +183,10 @@ model Pedido {
   total        Int
   expiraEm     DateTime
   criadoEm     DateTime     @default(now())
+  /// Venda à porta: o pedido pertence ao organizador, mas os ingressos ficam sem conta (utilizadorId nulo).
+  porta             Boolean @default(false)
+  emailComprador    String?
+  contactoComprador String?
   itens        ItemPedido[]
   pagamentos   Pagamento[]
   ingressos    Ingresso[]
@@ -270,4 +295,198 @@ model VerificacaoEmail {
   expiraEm     DateTime
   usadoEm      DateTime?
   criadoEm     DateTime   @default(now())
+}
+
+// ---------------------------------------------------------------------------
+// Publicidade: o organizador paga a Billet para divulgar um evento (site, redes sociais e,
+// opcionalmente, influenciadores). Não vende ingressos aqui.
+// ---------------------------------------------------------------------------
+
+enum PacotePublicidade {
+  SITE
+  SITE_REDES
+  PREMIUM
+}
+
+enum EstadoCampanha {
+  AGUARDA_PAGAMENTO
+  EM_ANALISE
+  ACTIVA
+  RECUSADA
+}
+
+enum EstadoInfluenciador {
+  PENDENTE
+  APROVADO
+  RECUSADO
+  SUSPENSO
+}
+
+enum EstadoProposta {
+  ABERTA
+  ACEITE
+  PAGA
+  RECUSADA
+  CANCELADA
+}
+
+/// Quem fez a última oferta / quem escreveu a mensagem.
+enum ParteNegociacao {
+  PUBLICITADOR
+  INFLUENCIADOR
+}
+
+enum TipoPagamentoPublicidade {
+  SERVICO
+  CACHE
+}
+
+model Campanha {
+  id                  String            @id @default(cuid())
+  titulo              String
+  descricao           String
+  local               String
+  formato             Formato
+  categoria           Categoria         @relation(fields: [categoriaId], references: [id])
+  categoriaId         String
+  dataInicio          DateTime          @db.Date
+  dataFim             DateTime          @db.Date
+  horario             String
+  /// Ligação externa (onde comprar ingressos ou saber mais). Opcional.
+  ligacao             String?
+  imagem              String
+  gradiente           String
+  nomeOrganizador     String
+  emailOrganizador    String
+  contactoOrganizador String
+  pacote              PacotePublicidade
+  /// Preço do pacote no momento da compra (os preços podem mudar depois).
+  preco               Int
+  estado              EstadoCampanha    @default(AGUARDA_PAGAMENTO)
+  motivoRecusa        String?
+  activaDe            DateTime?
+  activaAte           DateTime?
+  /// Publicações já feitas nas redes sociais da Billet (registadas pela administração).
+  redesPublicadas     Int               @default(0)
+  dono                Utilizador        @relation(fields: [donoId], references: [id])
+  donoId              String
+  criadoEm            DateTime          @default(now())
+  propostas           Proposta[]
+  pagamentos          PagamentoPublicidade[]
+
+  @@index([estado, activaAte])
+  @@index([donoId, criadoEm])
+}
+
+model Influenciador {
+  id            String              @id @default(cuid())
+  utilizador    Utilizador          @relation(fields: [utilizadorId], references: [id])
+  utilizadorId  String              @unique
+  nomeArtistico String
+  nicho         String
+  cidade        String
+  descricao     String
+  seguidores    Int
+  instagram     String?
+  tiktok        String?
+  youtube       String?
+  facebook      String?
+  /// Cachê de referência por campanha (Kz). Serve de ponto de partida da negociação.
+  cacheBase     Int
+  foto          String?
+  estado        EstadoInfluenciador @default(PENDENTE)
+  motivoRecusa  String?
+  criadoEm      DateTime            @default(now())
+  propostas     Proposta[]
+
+  @@index([estado])
+}
+
+model Proposta {
+  id                  String          @id @default(cuid())
+  campanha            Campanha        @relation(fields: [campanhaId], references: [id], onDelete: Cascade)
+  campanhaId          String
+  influenciador       Influenciador   @relation(fields: [influenciadorId], references: [id])
+  influenciadorId     String
+  estado              EstadoProposta  @default(ABERTA)
+  /// Valor actualmente em cima da mesa (Kz).
+  cache               Int
+  ultimaOfertaPor     ParteNegociacao
+  /// Percentagem da Billet sobre o cachê, fixada quando a proposta é criada.
+  comissaoPercentagem Int
+  /// Preenchido quando a administração repassa o valor ao influenciador.
+  repassadoEm         DateTime?
+  criadoEm            DateTime        @default(now())
+  actualizadoEm       DateTime        @updatedAt
+  mensagens           MensagemProposta[]
+  pagamentos          PagamentoPublicidade[]
+
+  @@unique([campanhaId, influenciadorId])
+  @@index([influenciadorId, estado])
+}
+
+model MensagemProposta {
+  id         String          @id @default(cuid())
+  proposta   Proposta        @relation(fields: [propostaId], references: [id], onDelete: Cascade)
+  propostaId String
+  autor      ParteNegociacao
+  texto      String
+  /// Valor proposto nesta mensagem (contraproposta), se houver.
+  valor      Int?
+  criadoEm   DateTime        @default(now())
+
+  @@index([propostaId, criadoEm])
+}
+
+model PagamentoPublicidade {
+  id                String                   @id @default(cuid())
+  tipo              TipoPagamentoPublicidade
+  campanha          Campanha                 @relation(fields: [campanhaId], references: [id], onDelete: Cascade)
+  campanhaId        String
+  proposta          Proposta?                @relation(fields: [propostaId], references: [id], onDelete: Cascade)
+  propostaId        String?
+  metodo            MetodoPagamento
+  estado            EstadoPagamento          @default(PENDENTE)
+  montante          Int
+  telemovel         String?
+  entidade          String?
+  referencia        String?
+  referenciaExterna String?                  @unique
+  expiraEm          DateTime
+  confirmadoEm      DateTime?
+  criadoEm          DateTime                 @default(now())
+
+  @@index([campanhaId])
+  @@index([propostaId])
+}
+
+/// Lugar/espaço para realizar eventos, cadastrado pelo proprietário e procurado pelos organizadores.
+model Espaco {
+  id            String       @id @default(cuid())
+  dono          Utilizador   @relation(fields: [donoId], references: [id])
+  donoId        String
+  nome          String
+  tipo          String
+  descricao     String
+  provincia     String
+  cidade        String
+  endereco      String
+  capacidade    Int
+  /// Preço «a partir de», em kwanzas por dia. Nulo = sob consulta.
+  preco         Int?
+  comodidades   String[]
+  /// A primeira é a capa.
+  imagens       String[]
+  contacto      String
+  email         String
+  estado        EstadoEspaco @default(PENDENTE)
+  motivoRecusa  String?
+  /// Estado em que estava quando o dono o arquivou (para o reactivar no mesmo estado).
+  arquivadoDe   EstadoEspaco?
+  textoPesquisa String
+  criadoEm      DateTime     @default(now())
+  actualizadoEm DateTime     @updatedAt
+
+  @@index([estado, provincia])
+  @@index([donoId])
 }

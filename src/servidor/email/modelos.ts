@@ -63,7 +63,7 @@ export const modelos = {
     return { assunto: 'Bem-vindo(a) à Billet', html, texto };
   },
 
-  confirmacaoCompra(d: { nome: string; total: number; ingressos: IngressoEmail[] }): Mensagem {
+  confirmacaoCompra(d: { nome: string; total: number; ingressos: IngressoEmail[]; porta?: boolean }): Mensagem {
     const blocos = d.ingressos.map((i) => `
 <table cellpadding="0" cellspacing="0" width="100%" style="margin:0 0 14px;background:#fdca00;border-radius:14px"><tr>
 <td style="padding:14px 16px;font-size:14px;color:#000"><strong style="font-size:16px">${esc(i.titulo)}</strong><br>${esc(i.local)} · ${esc(i.periodo)}<br>${esc(i.horario)} · Ingresso ${esc(i.tipo)}<br>
@@ -71,10 +71,12 @@ export const modelos = {
 <td width="120" align="right" style="padding:10px"><img src="cid:qr-${esc(i.codigo)}" width="100" height="100" alt="QR ${esc(i.codigo)}" style="background:#fff;border-radius:8px;display:block"></td></tr></table>`).join('');
     const { html, texto } = moldura({
       titulo: 'Pagamento confirmado',
-      linhas: [`Olá, ${primeiroNome(d.nome)}.`, `Recebemos o seu pagamento de ${formatarKz(d.total)}. Aqui estão os seus ingressos; apresente o código QR à entrada.`],
+      linhas: [d.porta ? 'Olá.' : `Olá, ${primeiroNome(d.nome)}.`, `Recebemos o seu pagamento de ${formatarKz(d.total)}. Aqui estão os seus ingressos; apresente o código QR à entrada.`],
       extraHtml: blocos,
-      extraTexto: d.ingressos.map((i) => `• ${i.titulo} — ${i.tipo} — ${i.local}, ${i.periodo}, ${i.horario}\n  Código: ${i.codigo}`).join('\n'),
-      accao: { rotulo: 'Ver os meus ingressos', url: ligacao('/meus-ingressos') },
+      extraTexto: d.ingressos.map((i) => `• ${i.titulo} — ${i.tipo} — ${i.local}, ${i.periodo}, ${i.horario}\n  Código: ${i.codigo}\n  Bilhete: ${ligacao(`/bilhete/${i.codigo}`)}`).join('\n'),
+      accao: d.porta
+        ? { rotulo: 'Abrir o bilhete', url: ligacao(`/bilhete/${d.ingressos[0]?.codigo}`) }
+        : { rotulo: 'Ver os meus ingressos', url: ligacao('/meus-ingressos') },
     });
     return {
       assunto: `Os seus ingressos — ${d.ingressos[0]?.titulo ?? 'Billet'}`, html, texto,
@@ -142,5 +144,15 @@ export const modelos = {
       linhas: [`Olá, ${primeiroNome(d.nome)}.`, `O reembolso de ${formatarKz(d.total)} foi processado. Conforme o seu banco, o valor pode demorar alguns dias úteis a aparecer.`],
     });
     return { assunto: 'Reembolso concluído', html, texto };
+  },
+
+  /** Aviso genérico do serviço de publicidade (campanhas, influenciadores, propostas, pagamentos). */
+  aviso(d: { nome: string; assunto: string; titulo: string; linhas: string[]; accao?: { rotulo: string; caminho: string } }): Mensagem {
+    const { html, texto } = moldura({
+      titulo: d.titulo,
+      linhas: [`Olá, ${primeiroNome(d.nome)}.`, ...d.linhas],
+      accao: d.accao && { rotulo: d.accao.rotulo, url: ligacao(d.accao.caminho) },
+    });
+    return { assunto: d.assunto, html, texto };
   },
 };

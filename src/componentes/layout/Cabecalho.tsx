@@ -13,6 +13,8 @@ const LIGACOES = [
   { href: '/categorias', rotulo: 'Categorias', activa: (p: string) => ['/categorias', '/evento', '/pagamento', '/pesquisa'].some((b) => p.startsWith(b)) },
   { href: '/sobre', rotulo: 'Sobre a Billet', activa: (p: string) => p.startsWith('/sobre') },
   { href: '/vender', rotulo: 'Vender Billet', activa: (p: string) => p.startsWith('/vender') },
+  { href: '/lugares', rotulo: 'Lugares', activa: (p: string) => p.startsWith('/lugares') },
+  { href: '/publicitar', rotulo: 'Publicitar', activa: (p: string) => p.startsWith('/publicitar') || p.startsWith('/anuncios') },
 ];
 
 /** Largura (px) a partir da qual o cabeçalho passa a ser o de computador. Tem de coincidir com o @media do CSS. */

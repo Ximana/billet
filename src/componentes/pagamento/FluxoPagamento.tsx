@@ -4,6 +4,8 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useCarrinho } from '@/contextos/CarrinhoContexto';
+import { useSessao } from '@/contextos/SessaoContexto';
+import { ligacaoWhatsAppBilhetes, type BilheteResumo } from '@/utilitarios/bilhete';
 import { mensagemDeErro, pedirApi } from '@/servicos/api';
 import type { MetodoPagamento, Pagamento } from '@/tipos';
 import { formatarKz, formatarTempo } from '@/utilitarios/formatar';
@@ -26,6 +28,9 @@ export function FluxoPagamento() {
   const [pagamento, setPagamento] = useState<Pagamento | null>(null);
   const [restante, setRestante] = useState(0);
   const concluido = useRef(false);
+  const { utilizador } = useSessao();
+  const pedidoId = useRef('');
+  const [bilhetes, setBilhetes] = useState<BilheteResumo[]>([]);
 
   const concluir = useCallback(() => {
     if (concluido.current) return;
@@ -33,6 +38,7 @@ export function FluxoPagamento() {
     if (origem === 'carrinho') limpar();
     else definirCompraDirecta(null);
     setEtapa('confirmado');
+    pedirApi<BilheteResumo[]>(`/api/pedidos/${pedidoId.current}/ingressos`).then(setBilhetes).catch(() => {});
   }, [origem, limpar, definirCompraDirecta]);
 
   const verificar = useCallback(async (silencioso = false) => {
@@ -79,6 +85,7 @@ export function FluxoPagamento() {
         metodo: 'POST',
         corpo: { itens: itensPagar.map(({ eventoId, tipoId, quantidade }) => ({ eventoId, tipoId, quantidade })) },
       });
+      pedidoId.current = pedido.id;
       const criado = await pedirApi<Pagamento>('/api/pagamentos', {
         metodo: 'POST',
         corpo: metodo === 'MULTICAIXA_EXPRESS'
@@ -104,7 +111,11 @@ export function FluxoPagamento() {
           </svg>
         </span>
         <h2>Pagamento confirmado</h2>
-        <p>Bom proveito!</p>
+        <p>Bom proveito! Enviámos os ingressos com o código QR para o seu email.</p>
+        {bilhetes.length > 0 && (
+          <a className="botao botao--verde" target="_blank" rel="noopener noreferrer"
+            href={ligacaoWhatsAppBilhetes(window.location.origin, bilhetes, utilizador?.contacto)}>Receber também no WhatsApp</a>
+        )}
         <button type="button" className="botao botao--amarelo" onClick={() => { router.push('/meus-ingressos'); router.refresh(); }}>Concluir</button>
       </div>
     );

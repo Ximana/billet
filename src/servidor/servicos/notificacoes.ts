@@ -17,7 +17,10 @@ export async function notificarCompra(pedidoId: string) {
       periodo: formatarPeriodoExtenso(i.evento.dataInicio.toISOString().slice(0, 10), i.evento.dataFim?.toISOString().slice(0, 10)),
       qrBase64: (await QRCode.toDataURL(i.codigo, { margin: 1, width: 240 })).split(',')[1],
     })));
-    await enviarEmail(pedido.utilizador.email, modelos.confirmacaoCompra({ nome: pedido.utilizador.nome, total: pedido.total, ingressos }));
+    // Vendas à porta: só há email se o organizador o recolheu; nunca vai para a conta do organizador.
+    const destino = pedido.porta ? pedido.emailComprador : pedido.utilizador.email;
+    if (!destino) return;
+    await enviarEmail(destino, modelos.confirmacaoCompra({ nome: pedido.utilizador.nome, total: pedido.total, ingressos, porta: pedido.porta }));
   } catch (e) {
     console.error('[notificacoes] compra', e);
   }

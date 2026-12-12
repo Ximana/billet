@@ -49,6 +49,7 @@ export default async function PaginaEvento({ params }: Parametros) {
                       <strong>{formatarPeriodoExtenso(s.data)}</strong>
                       <span>{s.horaInicio.replace(':', 'h')} - {s.horaFim.replace(':', 'h')}</span>
                       <span>{s.local}</span>
+                      <span className="sessoes-lista__tipo"><Link href={`/categorias/${s.categoria}`}>{s.categoriaNome}</Link> · {s.formato}</span>
                     </li>
                   ))}
                 </ol>
@@ -61,8 +62,12 @@ export default async function PaginaEvento({ params }: Parametros) {
             </>
           )}
           <dt>Preço:</dt><dd>{minimo === maximo ? formatarKz(minimo) : `${formatarKz(minimo)} - ${formatarKz(maximo)}`}</dd>
-          <dt>Categoria:</dt><dd><Link href={`/categorias/${evento.categoria}`}>{evento.categoriaNome}</Link></dd>
-          <dt>Formato:</dt><dd>{evento.formato}</dd>
+          {evento.sessoes.length <= 1 && (
+            <>
+              <dt>Categoria:</dt><dd><Link href={`/categorias/${evento.categoria}`}>{evento.categoriaNome}</Link></dd>
+              <dt>Formato:</dt><dd>{evento.formato}</dd>
+            </>
+          )}
         </dl>
       </div>
 

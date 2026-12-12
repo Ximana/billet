@@ -3,14 +3,17 @@
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 
-interface Props { pendentes: number; reembolsos: number }
+interface Props { pendentes: number; reembolsos: number; campanhas: number; influenciadores: number; lugares: number }
 
-export function NavegacaoAdmin({ pendentes, reembolsos }: Props) {
+export function NavegacaoAdmin({ pendentes, reembolsos, campanhas, influenciadores, lugares }: Props) {
   const caminho = usePathname();
   const ligacoes = [
     { href: '/administracao', rotulo: 'Resumo' },
     { href: '/administracao/eventos', rotulo: 'Eventos', n: pendentes },
     { href: '/administracao/reembolsos', rotulo: 'Reembolsos', n: reembolsos },
+    { href: '/administracao/publicidade', rotulo: 'Publicidade', n: campanhas },
+    { href: '/administracao/influenciadores', rotulo: 'Influenciadores', n: influenciadores },
+    { href: '/administracao/lugares', rotulo: 'Lugares', n: lugares },
     { href: '/administracao/utilizadores', rotulo: 'Utilizadores' },
     { href: '/administracao/emails', rotulo: 'Emails' },
   ];

@@ -15,7 +15,7 @@ export const metadata: Metadata = {
   description: 'Ecossistema digital de ticketing, gestão de eventos, pagamentos, controlo de acessos e inteligência comercial em Angola.',
 };
 
-export const viewport: Viewport = { themeColor: '#000000', width: 'device-width', initialScale: 1 };
+export const viewport: Viewport = { themeColor: '#000000', colorScheme: 'only light', width: 'device-width', initialScale: 1 };
 
 /**
  * O layout NÃO lê cookies nem a base de dados: assim as páginas públicas podem ser servidas de cache (ISR/CDN).

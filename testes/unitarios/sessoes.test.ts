@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ordenarSessoes, resumirSessoes } from '@/utilitarios/sessoes';
+import { ordenarSessoes, resumirFormato, resumirSessoes } from '@/utilitarios/sessoes';
 
 const s = (data: string, horaInicio: string, horaFim: string, local: string) => ({ data, horaInicio, horaFim, local });
 
@@ -21,4 +21,15 @@ it('ordenarSessoes não altera o original', () => {
   const a = [s('2030-05-12', '09:00', '10:00', 'x'), s('2030-05-10', '09:00', '10:00', 'x')];
   expect(ordenarSessoes(a)[0].data).toBe('2030-05-10');
   expect(a[0].data).toBe('2030-05-12');
+});
+
+describe('resumirFormato', () => {
+  it('mantém o formato quando é igual em todas as sessões', () => {
+    expect(resumirFormato(['Presencial', 'Presencial'])).toBe('Presencial');
+    expect(resumirFormato(['Online'])).toBe('Online');
+  });
+  it('mistura de formatos vira «Híbrido»', () => {
+    expect(resumirFormato(['Presencial', 'Presencial', 'Online'])).toBe('Híbrido');
+    expect(resumirFormato(['Online', 'Híbrido'])).toBe('Híbrido');
+  });
 });

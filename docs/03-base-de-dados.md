@@ -18,14 +18,21 @@ O `schema.prisma` declara `url = env("DATABASE_URL")` e `directUrl = env("DIRECT
 |---|---|---|
 | `Utilizador` | Conta | `papel` (UTILIZADOR/ADMIN); `emailVerificadoEm`; `sessoesDesde` invalida sessões antigas |
 | `Categoria` | 11 categorias | `slug` único, `gradiente`, `ordem` |
+| `SessaoEvento` | Uma sessão do evento | `data`, `horaInicio`, `horaFim`, `local`, **`formato`**, **`categoriaId`** (cada sessão tem os seus). `Evento.formato`/`Evento.categoriaId` são só o *resumo* (formato comum, ou «Híbrido» se misturar; categoria da 1.ª sessão) |
 | `Evento` | Evento publicado por um dono | `estado`; `textoPesquisa` normalizado; `imagemPrincipal`/`galeria` = URLs Cloudinary; `destaque` aparece na página inicial |
 | `SessaoEvento` | Dia, horário e local de cada sessão do evento | 1..30 por evento; `Evento.dataInicio/dataFim/horario/local` são o **resumo** (primeira/última data; «Vários horários» / «Vários locais» quando diferem) |
 | `TipoIngresso` | Tipos/preços por evento (personalizados) | `nome` livre, `descricao` opcional, `limiteCompra` (por compra); `preco` em kwanzas (Int); contadores `vendidos`, `oferecidos`, `reservados`; `@@unique([eventoId, nome])` |
-| `Pedido` | Compra | `expiraEm` = reserva (10 min); `total` Int |
+| `Pedido` | Compra | `expiraEm` = reserva (10 min); `total` Int; `porta` = venda à porta (pedido do organizador, ingressos sem conta) |
 | `ItemPedido` | Linhas do pedido | `precoUnitario` guardado (congela o preço) |
 | `Pagamento` | Tentativa de pagamento | `referenciaExterna` único (liga ao fornecedor/webhook) |
 | `Ingresso` | Bilhete | `codigo` `BLT-XXXXXXXXXX` único; `usadoEm`; `origem` COMPRA/OFERTA; `emailDestinatario` p/ ofertas a quem não tem conta |
 | `VerificacaoEmail`, `RedefinicaoPalavraPasse` | Tokens | Só o **hash SHA-256** é guardado |
+| `Espaco` | Lugar para eventos | `estado` (PENDENTE/PUBLICADO/RECUSADO/ARQUIVADO), `preco` nulo = sob consulta, `imagens[0]` = capa, `arquivadoDe` |
+| `Campanha` | Publicidade de um evento | `pacote`, `preco`, `estado`, `activaDe/activaAte`, `redesPublicadas` |
+| `Influenciador` | Perfil de influenciador (1 por utilizador) | `estado`, `cacheBase`, redes sociais |
+| `Proposta` | Negociação campanha ↔ influenciador | `cache`, `ultimaOfertaPor`, `comissaoPercentagem` (congelada), `repassadoEm`; único por (campanha, influenciador) |
+| `MensagemProposta` | Histórico da negociação | `autor`, `texto`, `valor?` |
+| `PagamentoPublicidade` | Pagamento do pacote (`SERVICO`) ou do cachê (`CACHE`) | como `Pagamento`; `referenciaExterna` único |
 | `Email` | Fila de saída | `estado`, `tentativas`, `erro` |
 
 ## Máquinas de estados
@@ -33,6 +40,10 @@ O `schema.prisma` declara `url = env("DATABASE_URL")` e `directUrl = env("DIRECT
 - **Evento:** `PENDENTE → PUBLICADO | RECUSADO`; `PUBLICADO → ARQUIVADO`. Só `PUBLICADO` aparece ao público.
 - **Pedido:** `PENDENTE → PAGO | EXPIRADO | CANCELADO`; `PENDENTE/EXPIRADO → REEMBOLSAR` (pago tarde sem lugares) `→ REEMBOLSADO`.
 - **Pagamento:** `PENDENTE → CONFIRMADO | FALHADO | EXPIRADO | CANCELADO`.
+- **Espaço:** `PENDENTE → PUBLICADO | RECUSADO`; `PUBLICADO/PENDENTE ↔ ARQUIVADO` (pelo dono).
+- **Campanha:** `AGUARDA_PAGAMENTO → EM_ANALISE → ACTIVA | RECUSADA`.
+- **Influenciador:** `PENDENTE → APROVADO | RECUSADO | SUSPENSO`.
+- **Proposta:** `ABERTA → ACEITE → PAGA`; `ABERTA/ACEITE → RECUSADA | CANCELADA`.
 - **Email:** `PENDENTE → A_ENVIAR → ENVIADO | FALHADO`.
 
 ## Migrações

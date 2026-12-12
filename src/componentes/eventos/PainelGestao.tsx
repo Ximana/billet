@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useState, type FormEvent } from 'react';
 import { Modal } from '@/componentes/ui/Modal';
@@ -63,8 +64,12 @@ export function PainelGestao({ evento, categoria }: { evento: Evento; categoria:
         <div><dt>Organizador:</dt><dd>{evento.organizador.nome}</dd></div>
         <div><dt>Nome do evento:</dt><dd>{evento.titulo}</dd></div>
         {!variosLocais && <div><dt>Local:</dt><dd>{evento.local}</dd></div>}
-        <div><dt>Categoria:</dt><dd>{categoria}</dd></div>
-        <div><dt>Formato:</dt><dd>{evento.formato}</dd></div>
+        {evento.sessoes.length <= 1 && (
+          <>
+            <div><dt>Categoria:</dt><dd>{categoria}</dd></div>
+            <div><dt>Formato:</dt><dd>{evento.formato}</dd></div>
+          </>
+        )}
         <div>
           <dt>Data &amp; Horário:</dt>
           <dd className="gestao__dias">
@@ -73,6 +78,7 @@ export function PainelGestao({ evento, categoria }: { evento: Evento; categoria:
                 <strong>{evento.sessoes.length > 1 ? `Sessão ${i + 1}` : 'Sessão'}</strong>
                 {formatarDataBarras(s.data)}<br />{s.horaInicio} - {s.horaFim}
                 {variosLocais && <><br /><em className="gestao__local">{s.local}</em></>}
+                {evento.sessoes.length > 1 && <><br /><em className="gestao__local">{s.categoriaNome} · {s.formato}</em></>}
               </span>
             ))}
           </dd>
@@ -107,13 +113,21 @@ export function PainelGestao({ evento, categoria }: { evento: Evento; categoria:
           <details className="relatorio-menu">
             <summary className="botao botao--cinza">Gerar relatório</summary>
             <div className="relatorio-menu__lista">
-              {([['pdf', 'PDF (com logótipo)'], ['xlsx', 'Excel (.xlsx)'], ['csv', 'CSV']] as const).map(([formato, rotulo]) => (
+              {([['pdf', 'PDF'], ['xlsx', 'Excel (.xlsx)'], ['csv', 'CSV']] as const).map(([formato, rotulo]) => (
                 <a key={formato} href={`${base}/relatorio?formato=${formato}`} download
                   onClick={(e) => e.currentTarget.closest('details')?.removeAttribute('open')}>{rotulo}</a>
               ))}
             </div>
           </details>
           <button type="button" className="botao botao--verde-claro" disabled={!publicado} onClick={() => { setErro(''); setModal('oferecer'); }}>Oferecer ingresso</button>
+        </div>
+        <div className="compra__accoes gestao__porta">
+          {publicado
+            ? <Link href={`/vender/gerir/${evento.id}/entrada`} className="botao botao--verde">Entrada</Link>
+            : <span className="botao botao--verde botao--inactivo" aria-disabled="true">Entrada</span>}
+          {publicado
+            ? <Link href={`/vender/gerir/${evento.id}/porta`} className="botao botao--amarelo">Comprar na porta</Link>
+            : <span className="botao botao--amarelo botao--inactivo" aria-disabled="true">Comprar na porta</span>}
         </div>
       </div>
 

@@ -1,8 +1,10 @@
+export interface SessaoRelatorio { data: string; horaInicio: string; horaFim: string; local: string; formato?: string; categoria?: string }
+
 /** Dados já calculados de um relatório de vendas. Os geradores (PDF, Excel, CSV) só formatam. */
 export interface DadosRelatorio {
   evento: string;
   organizacao: string;
-  sessoes: { data: string; horaInicio: string; horaFim: string; local: string }[];
+  sessoes: SessaoRelatorio[];
   /** Início e fim do período de venda, em texto já formatado: «2027 – 01 – 01  00:00:00». */
   periodoVenda: { de: string; ate: string };
   tipos: { nome: string; preco: number; ingressos: number; pessoas: number; total: number }[];

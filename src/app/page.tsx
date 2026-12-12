@@ -2,9 +2,11 @@ import Image from 'next/image';
 import Link from 'next/link';
 import { Suspense } from 'react';
 import { CartaoEvento } from '@/componentes/eventos/CartaoEvento';
+import { CartaoAnuncio } from '@/componentes/publicidade/CartaoAnuncio';
 import { BarraPesquisa } from '@/componentes/ui/BarraPesquisa';
 import { EsqueletoGrelha } from '@/componentes/ui/Esqueletos';
 import { destaquesEmCache } from '@/servidor/cache/consultas';
+import { listarAnuncios } from '@/servidor/servicos/campanhas';
 
 /** Página servida de cache e regenerada em segundo plano (e imediatamente quando os eventos mudam). */
 export const revalidate = 60;
@@ -16,6 +18,21 @@ async function Destaques() {
     <div className="grelha-eventos grelha-eventos--inicio">
       {destaques.slice(0, 7).map((e, i) => <CartaoEvento key={e.id} evento={e} prioridade={i < 7} />)}
     </div>
+  );
+}
+
+/** Eventos publicitados com o pacote Premium. Se a consulta falhar ou não houver nenhum, a secção simplesmente não aparece. */
+async function Publicitados() {
+  const anuncios = await listarAnuncios({ soPaginaInicial: true, limite: 6 }).catch(() => []);
+  if (anuncios.length === 0) return null;
+  return (
+    <section className="contentor destaques destaques--pub" aria-labelledby="t-publicitados">
+      <div className="destaques__lista">
+        <h2 className="titulo-seccao" id="t-publicitados">Eventos Publicitados</h2>
+        <div className="grelha-eventos grelha-eventos--inicio">{anuncios.map((a) => <CartaoAnuncio key={a.id} anuncio={a} />)}</div>
+        <Link href="/anuncios" className="destaques__mais">Ver mais...</Link>
+      </div>
+    </section>
   );
 }
 
@@ -50,6 +67,10 @@ export default function PaginaInicial() {
           <span>dentro</span>
         </p>
       </section>
+
+      <Suspense fallback={null}>
+        <Publicitados />
+      </Suspense>
     </>
   );
 }

@@ -4,6 +4,7 @@ import { criarPedido } from '@/servidor/servicos/pedidos';
 import {
   alterarVendas, criarEvento, dadosRelatorio, gerarRelatorioCsv, listarDestaques, listarResumos, obterEventoPublicado, oferecerIngressos,
 } from '@/servidor/servicos/eventos';
+import { listarCategorias, obterCategoria } from '@/servidor/servicos/categorias';
 import { esquemaEvento } from '@/servidor/validacao/esquemas';
 import { bd, limparBd } from '../ajuda/bd';
 import { limparEmails, ultimoEmail } from '../ajuda/emails';
@@ -19,8 +20,8 @@ let dono: Utilizador;
 const png = imagemPng;
 const dadosEvento = () => esquemaEvento.parse({
   organizador: 'Organizador', nome: 'Festival de Teste',
-  sessoes: [{ data: new Date(Date.now() + 30 * 86_400_000).toISOString().slice(0, 10), horaInicio: '09:00', horaFim: '17:00', local: 'Luanda' }],
-  categoria: 'teste', formato: 'Presencial', palavrasChave: 'música, festa',
+  sessoes: [{ data: new Date(Date.now() + 30 * 86_400_000).toISOString().slice(0, 10), horaInicio: '09:00', horaFim: '17:00', local: 'Luanda', categoria: 'teste', formato: 'Presencial' }],
+  palavrasChave: 'música, festa',
   contacto: '923456789', email: 'org@teste.ao', iban: `AO06${'0'.repeat(21)}`, descricao: 'Descrição suficientemente longa.',
   ingressos: [{ nome: 'Normal', lugares: 100, preco: 5000 }],
 });
@@ -49,7 +50,8 @@ describe('criarEvento', () => {
 
   it('exige imagem principal, categoria válida e formatos suportados', async () => {
     expect(await erroDeAsync(criarEvento(dono.id, dadosEvento(), null, []))).toMatchObject({ estado: 422 });
-    expect(await erroDeAsync(criarEvento(dono.id, { ...dadosEvento(), categoria: 'nao-existe' }, png(), []))).toMatchObject({ estado: 422 });
+    const dados = dadosEvento();
+    expect(await erroDeAsync(criarEvento(dono.id, { ...dados, sessoes: [{ ...dados.sessoes[0], categoria: 'nao-existe' }] }, png(), []))).toMatchObject({ estado: 422 });
     const pdf = new File(['x'], 'a.pdf', { type: 'application/pdf' });
     expect(await erroDeAsync(criarEvento(dono.id, dadosEvento(), pdf, []))).toMatchObject({ estado: 422 });
     expect(await bd.evento.count()).toBe(0);
@@ -218,9 +220,9 @@ describe('eventos com várias sessões e ingressos personalizados', () => {
     const dados = esquemaEvento.parse({
       ...dadosEvento(),
       sessoes: [
-        { data: dia(32), horaInicio: '18:00', horaFim: '22:00', local: 'Benguela' },
-        { data: dia(30), horaInicio: '09:00', horaFim: '12:00', local: 'Luanda' },
-        { data: dia(31), horaInicio: '09:00', horaFim: '12:00', local: 'Luanda' },
+        { data: dia(32), horaInicio: '18:00', horaFim: '22:00', local: 'Benguela', categoria: 'teste', formato: 'Presencial' },
+        { data: dia(30), horaInicio: '09:00', horaFim: '12:00', local: 'Luanda', categoria: 'teste', formato: 'Presencial' },
+        { data: dia(31), horaInicio: '09:00', horaFim: '12:00', local: 'Luanda', categoria: 'teste', formato: 'Presencial' },
       ],
       ingressos: [
         { nome: 'Camarote', descricao: 'Zona lateral com bebida incluída', lugares: 20, preco: 150000, limiteCompra: 4 },
@@ -232,6 +234,32 @@ describe('eventos com várias sessões e ingressos personalizados', () => {
     expect(e).toMatchObject({ local: 'Vários locais', horario: 'Vários horários', dataInicio: dia(30), dataFim: dia(32) });
     expect(e.ingressos.find((t) => t.nome === 'Camarote')).toMatchObject({ descricao: 'Zona lateral com bebida incluída', limiteCompra: 4 });
     expect(e.ingressos.find((t) => t.nome === 'Bancada Norte')).toMatchObject({ limiteCompra: 10 });
+  });
+
+  it('cada sessão guarda a sua categoria e o seu formato; o evento fica com um resumo', async () => {
+    const dia = (n: number) => new Date(Date.now() + n * 86_400_000).toISOString().slice(0, 10);
+    await bd.categoria.create({ data: { slug: 'conferencias', nome: 'Conferências', gradiente: 'linear-gradient(#111,#222)' } });
+    const dados = esquemaEvento.parse({
+      ...dadosEvento(),
+      sessoes: [
+        { data: dia(30), horaInicio: '09:00', horaFim: '17:00', local: 'Luanda', categoria: 'teste', formato: 'Presencial' },
+        { data: dia(31), horaInicio: '09:00', horaFim: '17:00', local: 'Luanda', categoria: 'teste', formato: 'Presencial' },
+        { data: dia(32), horaInicio: '15:00', horaFim: '17:00', local: 'Zoom', categoria: 'conferencias', formato: 'Online' },
+      ],
+    });
+    const e = await criarEvento(dono.id, dados, png(), []);
+    expect(e.sessoes.map((s) => [s.formato, s.categoria, s.categoriaNome])).toEqual([
+      ['Presencial', 'teste', 'Teste'], ['Presencial', 'teste', 'Teste'], ['Online', 'conferencias', 'Conferências'],
+    ]);
+    expect(e).toMatchObject({ formato: 'Híbrido', categoria: 'teste' }); // resumo: formatos misturados / categoria da 1.ª sessão
+    await bd.evento.update({ where: { slug: e.id }, data: { estado: 'PUBLICADO' } });
+
+    // O evento aparece nas duas categorias e é contado uma só vez em cada uma.
+    expect((await listarResumos({ categoria: 'teste' })).total).toBe(1);
+    expect((await listarResumos({ categoria: 'conferencias' })).total).toBe(1);
+    const totais = Object.fromEntries((await listarCategorias()).map((c) => [c.slug, c.total]));
+    expect(totais).toMatchObject({ teste: 1, conferencias: 1 });
+    expect((await obterCategoria('conferencias'))?.total).toBe(1);
   });
 });
 

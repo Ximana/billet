@@ -9,11 +9,11 @@ const FORMATOS: Record<string, Formato> = { Presencial: 'PRESENCIAL', Online: 'O
 const data = (iso: string) => new Date(`${iso}T00:00:00Z`);
 
 /** Uma sessão por dia, a partir do período e do horário do evento demo («10h00 - 17h00» ou «07h00»). */
-function sessoesDe(e: (typeof eventosDemo)[number]) {
+function sessoesDe(e: (typeof eventosDemo)[number], categorias: Map<string, string>) {
   const [ini, fim = ini] = e.horario.split(' - ').map((h) => h.replace('h', ':'));
   const sessoes = [];
   for (let d = data(e.dataInicio), ultimo = data(e.dataFim ?? e.dataInicio), ordem = 0; d <= ultimo; d = new Date(d.getTime() + 86_400_000), ordem++) {
-    sessoes.push({ data: d, horaInicio: ini, horaFim: fim, local: e.local, ordem });
+    sessoes.push({ data: d, horaInicio: ini, horaFim: fim, local: e.local, formato: FORMATOS[e.formato], categoriaId: categorias.get(e.categoria)!, ordem });
   }
   return sessoes;
 }
@@ -51,7 +51,7 @@ async function principal() {
         nomeOrganizador: e.organizador.nome, emailOrganizador: e.organizador.email, contactoOrganizador: e.organizador.contacto.replace(/\s/g, ''),
         iban: 'AO06000000000000000000000', estado: 'PUBLICADO', destaque: !!e.destaque,
         categoriaId: categorias.get(e.categoria)!, donoId: e.geridoPeloUtilizador ? demo.id : admin.id,
-        sessoes: { create: sessoesDe(e) },
+        sessoes: { create: sessoesDe(e, categorias) },
         tiposIngresso: { create: e.ingressos.map((t) => ({ nome: t.nome, preco: t.preco, lugares: t.lugares, vendidos: t.vendidos })) },
       },
     });

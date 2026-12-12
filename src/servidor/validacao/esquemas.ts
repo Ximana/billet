@@ -1,4 +1,6 @@
 import { z } from 'zod';
+import { COMODIDADES, MAX_IMAGENS_ESPACO, PRECO_MAXIMO_ESPACO, PRECO_MINIMO_ESPACO, PROVINCIAS, TIPOS_ESPACO } from '@/utilitarios/espacos';
+import { CACHE_MAXIMO, CACHE_MINIMO, MAX_INFLUENCIADORES_POR_CAMPANHA } from '@/utilitarios/publicidade';
 
 const email = z.string().trim().toLowerCase().email('Email inválido.');
 const telemovel = z.string().transform((s) => s.replace(/\s/g, '')).refine((v) => /^9\d{8}$/.test(v), 'Contacto inválido (9 dígitos, começa por 9).');
@@ -35,7 +37,10 @@ export const esquemaOferta = z.object({
   email,
 });
 
-export const esquemaValidacao = z.object({ codigo: z.string().trim().toUpperCase().regex(/^BLT-[A-Z0-9]{10}$/, 'Código inválido.') });
+export const esquemaValidacao = z.object({
+  codigo: z.string().trim().toUpperCase().max(300, 'Código inválido.').regex(/BLT-[A-Z0-9]{10}/, 'Código inválido.'),
+  eventoId: z.string().min(1).optional(),
+});
 
 export const esquemaWebhook = z.object({
   referenciaExterna: z.string().min(1),
@@ -49,6 +54,8 @@ const esquemaSessao = z.object({
   horaInicio: hora,
   horaFim: hora,
   local: z.string().trim().min(2, 'Indique o local da sessão.').max(160),
+  categoria: z.string().min(1, 'Escolha a categoria da sessão.'),
+  formato: z.enum(['Presencial', 'Online', 'Híbrido'], { errorMap: () => ({ message: 'Escolha o formato da sessão.' }) }),
 }).refine((s) => s.horaFim > s.horaInicio, { message: 'A hora de fim tem de ser depois da de início.', path: ['horaFim'] });
 
 const esquemaTipoIngresso = z.object({
@@ -63,8 +70,6 @@ export const esquemaEvento = z.object({
   organizador: z.string().trim().min(2, 'Indique o organizador.').max(120),
   nome: z.string().trim().min(3, 'Indique o nome do evento.').max(160),
   sessoes: z.array(esquemaSessao).min(1, 'Indique pelo menos uma sessão.').max(30, 'No máximo 30 sessões.'),
-  categoria: z.string().min(1, 'Escolha uma categoria.'),
-  formato: z.enum(['Presencial', 'Online', 'Híbrido'], { errorMap: () => ({ message: 'Escolha o formato.' }) }),
   palavrasChave: z.string().max(300).default(''),
   contacto: telemovel,
   email,
@@ -94,3 +99,103 @@ export const esquemaDecisao = z.object({
 export const esquemaPapel = z.object({ papel: z.enum(['UTILIZADOR', 'ADMIN']) });
 
 export const esquemaVerificacao = z.object({ token: z.string().min(20, 'Ligação inválida.').max(100) });
+
+// ---------- Publicidade ----------
+const dinheiro = (min: number, max: number) => z.number({ invalid_type_error: 'Indique um valor.' }).int('Indique um valor inteiro.').min(min, `O valor mínimo é ${min.toLocaleString('pt-AO')} Kz.`).max(max, 'Valor demasiado alto.');
+const textoOpcional = (max: number) => z.string().trim().max(max).optional().transform((v) => v || undefined);
+
+export const esquemaPorta = z.object({
+  tipoId: z.string().min(1, 'Escolha o tipo de ingresso.'),
+  quantidade: z.number({ invalid_type_error: 'Indique a quantidade.' }).int().min(1, 'Mínimo 1 ingresso.').max(50, 'Máximo 50 ingressos por venda.'),
+  email: z.string().trim().toLowerCase().email('Email inválido.').optional().or(z.literal('').transform(() => undefined)),
+  contacto: telemovel.optional().or(z.literal('').transform(() => undefined)),
+});
+export const esquemaAccaoPorta = z.object({ accao: z.literal('ENTRAR') });
+
+export const esquemaCampanha = z.object({
+  organizador: z.string().trim().min(2, 'Indique o organizador.').max(120),
+  nome: z.string().trim().min(3, 'Indique o nome do evento.').max(120),
+  descricao: z.string().trim().min(10, 'Descreva o evento.').max(3000),
+  local: z.string().trim().min(2, 'Indique o local.').max(160),
+  categoria: z.string().min(1, 'Escolha uma categoria.'),
+  formato: z.enum(['Presencial', 'Online', 'Híbrido'], { errorMap: () => ({ message: 'Escolha o formato.' }) }),
+  dataInicio: data,
+  dataFim: data,
+  horario: z.string().trim().min(2, 'Indique o horário.').max(60),
+  ligacao: z.string().trim().max(300).optional().transform((v) => v || undefined)
+    .refine((v) => v === undefined || /^https?:\/\/[^\s]+\.[^\s]+$/i.test(v), 'Indique uma ligação válida (começa por https://).'),
+  contacto: telemovel,
+  email,
+  pacote: z.enum(['SITE', 'SITE_REDES', 'PREMIUM'], { errorMap: () => ({ message: 'Escolha um pacote.' }) }),
+  /** Influenciadores escolhidos, cada um com a oferta inicial (se omitida, usa o cachê de referência dele). */
+  influenciadores: z.array(z.object({ id: z.string().min(1), cache: dinheiro(CACHE_MINIMO, CACHE_MAXIMO).optional() })).max(MAX_INFLUENCIADORES_POR_CAMPANHA, `Pode escolher no máximo ${MAX_INFLUENCIADORES_POR_CAMPANHA} influenciadores.`).default([]),
+}).refine((d) => d.dataFim >= d.dataInicio, { message: 'A data de fim não pode ser anterior à de início.', path: ['dataFim'] });
+export type DadosCampanha = z.infer<typeof esquemaCampanha>;
+
+export const esquemaNovasPropostas = z.object({
+  influenciadores: z.array(z.object({ id: z.string().min(1), cache: dinheiro(CACHE_MINIMO, CACHE_MAXIMO).optional() })).min(1, 'Escolha pelo menos um influenciador.').max(MAX_INFLUENCIADORES_POR_CAMPANHA),
+});
+
+export const esquemaInfluenciador = z.object({
+  nomeArtistico: z.string().trim().min(2, 'Indique o seu nome artístico.').max(80),
+  nicho: z.string().trim().min(2, 'Indique o seu nicho (ex.: música, humor, moda).').max(60),
+  cidade: z.string().trim().min(2, 'Indique a cidade.').max(60),
+  descricao: z.string().trim().min(20, 'Escreva uma apresentação (pelo menos 20 caracteres).').max(800),
+  seguidores: z.number({ invalid_type_error: 'Indique o número de seguidores.' }).int().min(100, 'Indique o número total de seguidores (mínimo 100).').max(500_000_000),
+  instagram: textoOpcional(120), tiktok: textoOpcional(120), youtube: textoOpcional(120), facebook: textoOpcional(120),
+  cacheBase: dinheiro(CACHE_MINIMO, CACHE_MAXIMO),
+}).refine((d) => !!(d.instagram || d.tiktok || d.youtube || d.facebook), { message: 'Indique pelo menos uma rede social.', path: ['instagram'] });
+export type DadosInfluenciador = z.infer<typeof esquemaInfluenciador>;
+
+export const esquemaAccaoProposta = z.discriminatedUnion('accao', [
+  z.object({ accao: z.literal('ACEITAR') }),
+  z.object({ accao: z.literal('RECUSAR'), texto: textoOpcional(500) }),
+  z.object({ accao: z.literal('CANCELAR') }),
+  z.object({ accao: z.literal('CONTRAPROPOR'), valor: dinheiro(CACHE_MINIMO, CACHE_MAXIMO), texto: textoOpcional(500) }),
+  z.object({ accao: z.literal('MENSAGEM'), texto: z.string().trim().min(1, 'Escreva uma mensagem.').max(500) }),
+]);
+
+export const esquemaPagamentoPublicidade = z.discriminatedUnion('metodo', [
+  z.object({ metodo: z.literal('MULTICAIXA_EXPRESS'), telemovel }),
+  z.object({ metodo: z.literal('REFERENCIA') }),
+]).and(z.object({ alvo: z.enum(['CAMPANHA', 'PROPOSTA']), id: z.string().min(1) }));
+
+export const esquemaDecisaoCampanha = z.object({
+  decisao: z.enum(['ACTIVA', 'RECUSADA']),
+  motivo: z.string().trim().max(500).optional(),
+}).refine((d) => d.decisao !== 'RECUSADA' || !!d.motivo, { message: 'Indique o motivo da recusa.', path: ['motivo'] });
+
+export const esquemaDecisaoInfluenciador = z.object({
+  decisao: z.enum(['APROVADO', 'RECUSADO', 'SUSPENSO']),
+  motivo: z.string().trim().max(500).optional(),
+}).refine((d) => d.decisao === 'APROVADO' || !!d.motivo, { message: 'Indique o motivo.', path: ['motivo'] });
+
+export const esquemaEspaco = z.object({
+  nome: z.string().trim().min(3, 'Indique o nome do espaço.').max(120),
+  tipo: z.enum(TIPOS_ESPACO, { errorMap: () => ({ message: 'Escolha o tipo de espaço.' }) }),
+  descricao: z.string().trim().min(20, 'Descreva o espaço (pelo menos 20 caracteres).').max(3000),
+  provincia: z.enum(PROVINCIAS, { errorMap: () => ({ message: 'Escolha a província.' }) }),
+  cidade: z.string().trim().min(2, 'Indique a cidade ou município.').max(80),
+  endereco: z.string().trim().min(3, 'Indique a morada.').max(200),
+  capacidade: z.number({ invalid_type_error: 'Indique a capacidade.' }).int().min(1, 'Indique a capacidade.').max(1_000_000, 'Capacidade demasiado grande.'),
+  preco: z.number({ invalid_type_error: 'Preço inválido.' }).int().min(PRECO_MINIMO_ESPACO, 'Preço demasiado baixo.').max(PRECO_MAXIMO_ESPACO, 'Preço demasiado alto.').nullish().transform((v) => v ?? undefined),
+  comodidades: z.array(z.enum(COMODIDADES)).max(COMODIDADES.length).default([]),
+  contacto: telemovel,
+  email,
+  /** Só na edição: imagens já guardadas que se mantêm (as outras são removidas). */
+  imagensManter: z.array(z.string().max(500)).max(MAX_IMAGENS_ESPACO).optional(),
+});
+export type DadosEspaco = z.infer<typeof esquemaEspaco>;
+
+export const esquemaPedidoEspaco = z.object({
+  data: z.string().trim().max(60).optional(),
+  pessoas: z.number().int().min(1).max(1_000_000).optional(),
+  mensagem: z.string().trim().min(5, 'Escreva uma mensagem.').max(1000),
+});
+
+export const esquemaDecisaoEspaco = z.object({
+  decisao: z.enum(['PUBLICADO', 'RECUSADO']),
+  motivo: z.string().trim().max(500).optional(),
+}).refine((d) => d.decisao !== 'RECUSADO' || !!d.motivo, { message: 'Indique o motivo da recusa.', path: ['motivo'] });
+
+export const esquemaEstadoEspaco = z.object({ accao: z.enum(['ARQUIVAR', 'REACTIVAR']) });

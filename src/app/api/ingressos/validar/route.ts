@@ -6,6 +6,6 @@ import { esquemaValidacao } from '@/servidor/validacao/esquemas';
 /** Controlo de acessos à porta do evento. */
 export const POST = manipulador(async (req) => {
   const operador = await exigirUtilizador();
-  const { codigo } = esquemaValidacao.parse(await lerJson(req));
-  return json(await validarIngresso(operador, codigo));
+  const { codigo, eventoId } = esquemaValidacao.parse(await lerJson(req));
+  return json(await validarIngresso(operador, codigo, eventoId));
 });

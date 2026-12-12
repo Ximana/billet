@@ -5,6 +5,7 @@ import { bd } from '../bd';
 import { conflito, naoEncontrado } from '../erros';
 import { obterFornecedor, type EstadoExterno } from '../pagamentos/fornecedor';
 import { confirmarPedido, expirarSeVencido } from './pedidos';
+import { aplicarWebhookPublicidade } from './pagamentosPublicidade';
 
 const paraPagamento = (p: PagamentoBD): Pagamento => ({
   id: p.id, metodo: p.metodo, estado: p.estado, montante: p.montante, expiraEm: p.expiraEm.toISOString(),
@@ -67,7 +68,11 @@ export async function aplicarEstadoExterno(pagamentoId: string, estado: EstadoEx
 
 export async function aplicarWebhook(referenciaExterna: string, estado: EstadoExterno) {
   const p = await bd.pagamento.findUnique({ where: { referenciaExterna } });
-  if (!p) throw naoEncontrado('Pagamento desconhecido.');
+  if (!p) {
+    // Pode ser um pagamento do serviço de publicidade.
+    if (await aplicarWebhookPublicidade(referenciaExterna, estado)) return;
+    throw naoEncontrado('Pagamento desconhecido.');
+  }
   // Um pagamento confirmado tardiamente (já expirado) também deve ser honrado: o dinheiro foi cobrado.
   if (p.estado === 'EXPIRADO' && estado === 'CONFIRMADO') {
     await bd.pagamento.update({ where: { id: p.id }, data: { estado: 'PENDENTE' } });

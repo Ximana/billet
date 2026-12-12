@@ -8,8 +8,8 @@ const dias = (n: number) => new Date(Date.now() + n * 86_400_000).toISOString().
 
 const eventoBase = {
   organizador: 'Organizador', nome: 'Festival de Teste',
-  sessoes: [{ data: dias(30), horaInicio: '09:00', horaFim: '17:00', local: 'Luanda' }],
-  categoria: 'teste', formato: 'Presencial', palavrasChave: 'a, b',
+  sessoes: [{ data: dias(30), horaInicio: '09:00', horaFim: '17:00', local: 'Luanda', categoria: 'teste', formato: 'Presencial' }],
+  palavrasChave: 'a, b',
   contacto: '923 456 789', email: 'ORG@Teste.AO', iban: `ao06 ${'0'.repeat(21)}`, descricao: 'Descrição suficientemente longa.',
   ingressos: [{ nome: 'Normal', lugares: '100', preco: '5000' }],
 };
@@ -60,11 +60,22 @@ describe('evento', () => {
     const r = esquemaEvento.safeParse({ ...eventoBase, ...alteracao });
     return r.success ? null : r.error.issues[0].path[0];
   };
-  const sessao = (data: string, horaInicio = '09:00', horaFim = '17:00', local = 'Luanda') => ({ data, horaInicio, horaFim, local });
+  const sessao = (data: string, horaInicio = '09:00', horaFim = '17:00', local = 'Luanda', formato = 'Presencial', categoria = 'teste') => ({ data, horaInicio, horaFim, local, categoria, formato });
   it('rejeita sessões com data no passado', () => expect(falha({ sessoes: [sessao('2020-01-01')] })).toBe('sessoes'));
   it('aceita vários dias, horários e locais', () => {
     const r = esquemaEvento.safeParse({ ...eventoBase, sessoes: [sessao(dias(30)), sessao(dias(31), '14:00', '22:00', 'Benguela'), sessao(dias(32), '10:00', '12:00', 'Huambo')] });
     expect(r.success).toBe(true);
+  });
+  it('cada sessão tem a sua categoria e o seu formato (ex.: dias presenciais e um online)', () => {
+    const r = esquemaEvento.parse({ ...eventoBase, sessoes: [sessao(dias(30)), sessao(dias(31)), sessao(dias(32), '10:00', '12:00', 'Zoom', 'Online', 'conferencias')] });
+    expect(r.sessoes.map((s) => [s.formato, s.categoria])).toEqual([['Presencial', 'teste'], ['Presencial', 'teste'], ['Online', 'conferencias']]);
+  });
+  it('rejeita sessão sem categoria ou sem formato, ou com formato inválido', () => {
+    const { categoria: _c, ...semCategoria } = sessao(dias(30));
+    const { formato: _f, ...semFormato } = sessao(dias(30));
+    expect(falha({ sessoes: [semCategoria] })).toBe('sessoes');
+    expect(falha({ sessoes: [semFormato] })).toBe('sessoes');
+    expect(falha({ sessoes: [sessao(dias(30), '09:00', '17:00', 'Luanda', 'Outro')] })).toBe('sessoes');
   });
   it('rejeita sessões repetidas e sem sessões', () => {
     expect(falha({ sessoes: [sessao(dias(30)), sessao(dias(30))] })).toBe('sessoes');
@@ -78,9 +89,8 @@ describe('evento', () => {
   it('rejeita tipos de ingresso com o mesmo nome', () => {
     expect(falha({ ingressos: [{ nome: 'VIP', lugares: 1, preco: 1 }, { nome: 'vip', lugares: 1, preco: 2 }] })).toBe('ingressos');
   });
-  it('rejeita IBAN, formato e hora inválidos', () => {
+  it('rejeita IBAN e hora inválidos', () => {
     expect(falha({ iban: 'AO06123' })).toBe('iban');
-    expect(falha({ formato: 'Outro' })).toBe('formato');
     expect(falha({ sessoes: [sessao(dias(30), '25:00')] })).toBe('sessoes');
   });
   it('rejeita preços negativos e lugares a zero', () => {

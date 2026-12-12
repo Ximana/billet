@@ -4,6 +4,35 @@ Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/). Versões em `pac
 
 ## [Não lançado]
 
+### Adicionado
+- **Lugares para evento:** nova aba «Lugares» (`/lugares`). Proprietários cadastram espaços (tipo, localização, capacidade, preço «a partir de», comodidades, até 8 fotos, contacto) em `/lugares/cadastrar`; a administração aprova (Administração → Lugares). Quem organiza eventos procura por texto, província, tipo, capacidade e preço, vê o espaço e, com conta confirmada, os contactos do proprietário (WhatsApp, chamada, email) e pode enviar um pedido de informação por email. O proprietário edita, arquiva e reactiva em `/lugares/meus`. Cadastro gratuito.
+- **Entrada com leitor de QR:** em «Gerir evento», o botão «Entrada» (`/vender/gerir/:id/entrada`) abre a câmara, lê o QR, confirma que o ingresso existe e é deste evento e invalida-o no mesmo passo (atómico: dois leitores não deixam entrar o mesmo QR duas vezes). Mostra autorizado / já utilizado / não autorizado, o histórico e quantos já entraram; aceita também o código escrito à mão.
+- **Comprar na porta:** em «Gerir evento», o botão «Comprar na porta» (`/vender/gerir/:id/porta`) vende ingressos ao vivo (funciona com as vendas online encerradas). Depois da confirmação do pagamento (Multicaixa Express ou Referência), a pessoa «Entra agora» (os QR ficam usados) ou recebe o QR para entrar depois (no ecrã, por WhatsApp, impresso ou por email). Os ingressos ficam sem conta (`origem = PORTA`).
+- **Bilhete por WhatsApp:** nova página pública `/bilhete/:codigo` com o QR. «Enviar por WhatsApp» em «Meus ingressos» e «Receber também no WhatsApp» após o pagamento abrem o WhatsApp com a ligação do bilhete. O email com o QR depois do pagamento já existia e passa a incluir a ligação do bilhete.
+- Migração `20261211120000_entrada_porta_e_espacos` (`Pedido.porta/emailComprador/contactoComprador`, `OrigemIngresso.PORTA`, tabela `Espaco`).
+
+### Alterado
+- `POST /api/ingressos/validar` aceita `eventoId` (recusa ingressos de outro evento) e códigos dentro de uma ligação.
+- **Publicitar (novo serviço pago):** o organizador pode publicitar um evento sem vender ingressos na Billet. Preenche um formulário semelhante ao de «Criar evento», escolhe um pacote (**Site** 25 000 Kz / 7 dias; **Site + Redes** 60 000 Kz / 15 dias / 3 publicações; **Premium** 120 000 Kz / 30 dias / 8 publicações + destaque na página inicial) e paga por Multicaixa Express ou Referência. Depois de paga, a campanha fica em análise e, quando a administração a aprova, aparece em `/anuncios` (e na página inicial, no Premium). Preços, dias e comissão estão em `src/utilitarios/publicidade.ts`.
+- **Influenciadores:** qualquer utilizador pode cadastrar-se em `/publicitar/influenciador` (perfil, redes, seguidores, cachê de referência); a administração aprova. O publicitador escolhe até 5 influenciadores aprovados e **negocia o cachê** com cada um (propostas e contrapropostas por turnos, com mensagens). Aceite o valor, o publicitador paga o cachê à Billet, que retém **15 % de comissão** e repassa o restante ao influenciador (registo em Administração → Publicidade → Repasses).
+- Administração: novas secções «Publicidade» (campanhas, publicações nas redes, repasses) e «Influenciadores», com contadores de pendências.
+- Migração `20261210150000_publicidade` (tabelas `Campanha`, `Influenciador`, `Proposta`, `MensagemProposta`, `PagamentoPublicidade`).
+- Menu «Publicitar» no cabeçalho e no rodapé.
+- **Formato e categoria por sessão:** cada sessão tem agora o seu formato (Presencial / Online / Híbrido) e a sua categoria, para eventos de vários dias em que, por exemplo, três dias são presenciais e um é online. O formulário «Criar evento» pede-os dentro de cada sessão (ao adicionar/duplicar uma sessão copiam-se os da anterior; em sessões online/híbridas o campo «local» pede a plataforma ou ligação). A página do evento, «Gerir evento», o detalhe do ingresso, a administração e os relatórios (PDF, Excel, CSV) mostram a categoria e o formato de cada sessão.
+- Um evento aparece em todas as categorias das suas sessões (listas e contagens em `/categorias`), contado uma só vez em cada.
+- Migração `20261210120000_formato_e_categoria_por_sessao`: as sessões já existentes herdam o formato e a categoria do evento.
+
+### Alterado
+- Cabeçalho (desktop): «Categorias», «Sobre a Billet» e «Vender Billet» aproximam-se do «Entrar / Registar»; o botão amarelo «Meu Carrinho» ficou mais largo para caber contagens grandes (ex.: 100) numa só linha.
+- Página de login mais suave (cartão leve, título e botão verde mais finos).
+- Página do evento: imagem em destaque maior e bloco de ingressos mais compacto; botões «Carrinho» e «Descartar» (antes «Adicionar no carrinho» e «Descartar a compra»).
+- Relatórios: o botão «PDF (com logótipo)» passa a «PDF».
+- `POST /api/eventos`: `categoria` e `formato` saem do nível do evento e passam a ser obrigatórios em cada item de `sessoes`.
+- `Evento.formato` e `Evento.categoriaId` passam a ser um *resumo* (formato comum a todas as sessões, ou «Híbrido» se forem diferentes; categoria da primeira sessão).
+
+### Corrigido
+- Cores diferentes no telemóvel: o site declara agora `color-scheme: only light` (CSS e `<meta name="color-scheme">`), para o modo escuro automático dos navegadores móveis (Chrome/Samsung Internet) não alterar o amarelo, o branco e os cinzas do design.
+
 ## [0.7.0] — 2026-12-08
 
 ### Adicionado

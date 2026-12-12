@@ -11,7 +11,7 @@ export default async function LayoutAdministracao({ children }: { children: Reac
   return (
     <section className="contentor">
       <h1 className="titulo-pilula">ADMINISTRAÇÃO</h1>
-      <NavegacaoAdmin pendentes={p.eventos} reembolsos={p.reembolsos} />
+      <NavegacaoAdmin pendentes={p.eventos} reembolsos={p.reembolsos} campanhas={p.campanhas} influenciadores={p.influenciadores} lugares={p.lugares} />
       {children}
     </section>
   );

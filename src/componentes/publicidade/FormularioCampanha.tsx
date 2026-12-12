@@ -1,0 +1,180 @@
+'use client';
+
+import { useRouter } from 'next/navigation';
+import { useEffect, useMemo, useState, type FormEvent } from 'react';
+import type { Categoria, InfluenciadorPublico } from '@/tipos';
+import { useSessao } from '@/contextos/SessaoContexto';
+import { ErroApi, mensagemDeErro, pedirApi } from '@/servicos/api';
+import { comprimirImagem } from '@/utilitarios/comprimirImagem';
+import { formatarKz } from '@/utilitarios/formatar';
+import { CACHE_MINIMO, PACOTES } from '@/utilitarios/publicidade';
+import { emailValido, telemovelValido } from '@/utilitarios/validacao';
+import { SeletorInfluenciadores, type Escolhas } from './SeletorInfluenciadores';
+
+const FORMATOS = ['Presencial', 'Online', 'Híbrido'] as const;
+const INICIAL = {
+  organizador: '', nome: '', descricao: '', local: '', categoria: '', formato: '', dataInicio: '', dataFim: '', horario: '', ligacao: '', contacto: '', email: '',
+  pacote: 'SITE_REDES',
+};
+
+interface Props { categorias: Categoria[]; influenciadores: InfluenciadorPublico[] }
+
+export function FormularioCampanha({ categorias, influenciadores }: Props) {
+  const router = useRouter();
+  const { utilizador } = useSessao();
+  const [campos, setCampos] = useState(INICIAL);
+  const [imagem, setImagem] = useState<File | null>(null);
+  const [previa, setPrevia] = useState('');
+  const [escolhas, setEscolhas] = useState<Escolhas>({});
+  const [erros, setErros] = useState<Record<string, string>>({});
+  const [erroGeral, setErroGeral] = useState('');
+  const [aEnviar, setAEnviar] = useState(false);
+
+  useEffect(() => {
+    if (utilizador) setCampos((c) => ({ ...c, email: c.email || utilizador.email, contacto: c.contacto || (utilizador.contacto ?? ''), organizador: c.organizador || utilizador.nome }));
+  }, [utilizador]);
+  useEffect(() => {
+    if (!imagem) return setPrevia('');
+    const url = URL.createObjectURL(imagem);
+    setPrevia(url);
+    return () => URL.revokeObjectURL(url);
+  }, [imagem]);
+
+  const definir = (k: keyof typeof INICIAL) => (e: { target: { value: string } }) => setCampos((c) => ({ ...c, [k]: e.target.value }));
+  const pacote = PACOTES.find((p) => p.id === campos.pacote)!;
+  const totalOfertas = useMemo(() => Object.values(escolhas).reduce((s, v) => s + (Number(v) || 0), 0), [escolhas]);
+
+  function validar() {
+    const e: Record<string, string> = {};
+    if (!campos.organizador.trim()) e.organizador = 'Indique o organizador.';
+    if (!campos.nome.trim()) e.nome = 'Indique o nome do evento.';
+    if (campos.descricao.trim().length < 10) e.descricao = 'Descreva o evento (pelo menos 10 caracteres).';
+    if (!campos.local.trim()) e.local = 'Indique o local.';
+    if (!campos.categoria) e.categoria = 'Escolha uma categoria.';
+    if (!campos.formato) e.formato = 'Escolha o formato.';
+    if (!campos.dataInicio) e.dataInicio = 'Indique a data de início.';
+    if (!campos.dataFim) e.dataFim = 'Indique a data de fim.';
+    else if (campos.dataInicio && campos.dataFim < campos.dataInicio) e.dataFim = 'A data de fim não pode ser anterior à de início.';
+    if (!campos.horario.trim()) e.horario = 'Indique o horário (ex.: 19h00 - 23h00).';
+    if (campos.ligacao.trim() && !/^https?:\/\/\S+\.\S+$/i.test(campos.ligacao.trim())) e.ligacao = 'Indique uma ligação válida (começa por https://).';
+    if (!telemovelValido(campos.contacto)) e.contacto = 'Contacto inválido (9 dígitos, começa por 9).';
+    if (!emailValido(campos.email)) e.email = 'Email inválido.';
+    if (!imagem) e.imagem = 'Adicione a imagem do evento.';
+    if (Object.values(escolhas).some((v) => !(Number(v) >= CACHE_MINIMO))) e.influenciadores = `Cada oferta deve ser de, pelo menos, ${formatarKz(CACHE_MINIMO)}.`;
+    setErros(e);
+    return Object.keys(e).length === 0;
+  }
+
+  async function aoSubmeter(ev: FormEvent) {
+    ev.preventDefault();
+    setErroGeral('');
+    if (!validar()) return;
+    const corpo = new FormData();
+    corpo.append('dados', JSON.stringify({
+      ...campos, ligacao: campos.ligacao.trim() || undefined,
+      influenciadores: Object.entries(escolhas).map(([id, v]) => ({ id, cache: Number(v) })),
+    }));
+    setAEnviar(true);
+    try {
+      if (imagem) corpo.append('imagem', await comprimirImagem(imagem));
+      const criada = await pedirApi<{ id: string }>('/api/publicidade/campanhas', { metodo: 'POST', corpo });
+      router.push(`/publicitar/pagamento?campanha=${criada.id}`);
+    } catch (e) {
+      if (e instanceof ErroApi && e.campos) setErros(e.campos);
+      setErroGeral(mensagemDeErro(e));
+      setAEnviar(false);
+    }
+  }
+
+  const campo = (k: keyof typeof INICIAL, rotulo: string, extra: { tipo?: string; ajuda?: string; modo?: 'tel' | 'email' } = {}) => (
+    <label className="pub-campo">
+      <span>{rotulo}</span>
+      <input type={extra.tipo ?? 'text'} inputMode={extra.modo} value={campos[k]} onChange={definir(k)} aria-invalid={!!erros[k]} />
+      {extra.ajuda && <small>{extra.ajuda}</small>}
+      {erros[k] && <em role="alert">{erros[k]}</em>}
+    </label>
+  );
+
+  return (
+    <form className="pub-form" onSubmit={aoSubmeter} noValidate>
+      <fieldset>
+        <legend>1. O evento</legend>
+        {campo('organizador', 'Organizador')}
+        {campo('nome', 'Nome do evento')}
+        <label className="pub-campo">
+          <span>Descrição</span>
+          <textarea rows={5} value={campos.descricao} onChange={definir('descricao')} aria-invalid={!!erros.descricao} maxLength={3000} />
+          {erros.descricao && <em role="alert">{erros.descricao}</em>}
+        </label>
+        <div className="pub-linha">
+          <label className="pub-campo">
+            <span>Categoria</span>
+            <select value={campos.categoria} onChange={definir('categoria')} aria-invalid={!!erros.categoria}>
+              <option value="">Escolha…</option>
+              {categorias.map((c) => <option key={c.slug} value={c.slug}>{c.nome}</option>)}
+            </select>
+            {erros.categoria && <em role="alert">{erros.categoria}</em>}
+          </label>
+          <label className="pub-campo">
+            <span>Formato</span>
+            <select value={campos.formato} onChange={definir('formato')} aria-invalid={!!erros.formato}>
+              <option value="">Escolha…</option>
+              {FORMATOS.map((f) => <option key={f}>{f}</option>)}
+            </select>
+            {erros.formato && <em role="alert">{erros.formato}</em>}
+          </label>
+        </div>
+        {campo('local', 'Local (ou plataforma, se for online)')}
+        <div className="pub-linha">
+          {campo('dataInicio', 'Data de início', { tipo: 'date' })}
+          {campo('dataFim', 'Data de fim', { tipo: 'date' })}
+        </div>
+        {campo('horario', 'Horário', { ajuda: 'Ex.: 19h00 - 23h00' })}
+        {campo('ligacao', 'Ligação para ingressos ou mais informações (opcional)', { tipo: 'url', ajuda: 'Quem clicar no anúncio é levado para aqui. A Billet não vende os ingressos deste evento.' })}
+        <label className="pub-ficheiro">
+          <span>{imagem ? `Imagem: ${imagem.name}` : 'Imagem do evento (cartaz)'}</span>
+          <input type="file" accept="image/*" onChange={(e) => setImagem(e.target.files?.[0] ?? null)} />
+        </label>
+        {/* eslint-disable-next-line @next/next/no-img-element -- pré-visualização local (blob:) */}
+        {previa && <img className="pub-previa" src={previa} alt="Pré-visualização do cartaz" />}
+        {erros.imagem && <em role="alert">{erros.imagem}</em>}
+      </fieldset>
+
+      <fieldset>
+        <legend>2. Contacto do organizador</legend>
+        <div className="pub-linha">
+          {campo('contacto', 'Contacto', { tipo: 'tel', modo: 'tel' })}
+          {campo('email', 'Email', { tipo: 'email', modo: 'email' })}
+        </div>
+      </fieldset>
+
+      <fieldset>
+        <legend>3. Pacote</legend>
+        <div className="pub-pacotes" role="radiogroup" aria-label="Pacote de publicidade">
+          {PACOTES.map((p) => (
+            <label key={p.id} className={`pub-pacote${campos.pacote === p.id ? ' pub-pacote--activo' : ''}`}>
+              <input type="radio" name="pacote" checked={campos.pacote === p.id} onChange={() => setCampos((c) => ({ ...c, pacote: p.id }))} />
+              <strong>{p.nome}</strong>
+              <span className="pub-pacote__preco">{formatarKz(p.preco)}</span>
+              <small>{p.descricao}</small>
+            </label>
+          ))}
+        </div>
+        {erros.pacote && <em role="alert">{erros.pacote}</em>}
+      </fieldset>
+
+      <fieldset>
+        <legend>4. Influenciadores (opcional)</legend>
+        <SeletorInfluenciadores influenciadores={influenciadores} escolhas={escolhas} aoAlterar={setEscolhas} />
+        {erros.influenciadores && <em role="alert">{erros.influenciadores}</em>}
+      </fieldset>
+
+      <div className="pub-resumo">
+        <p>Pacote {pacote.nome}: <strong>{formatarKz(pacote.preco)}</strong> (pago agora)</p>
+        {totalOfertas > 0 && <p>Ofertas a influenciadores: {formatarKz(totalOfertas)} <small>(só se pagam depois de aceites)</small></p>}
+        {erroGeral && <em role="alert">{erroGeral}</em>}
+        <button type="submit" className="botao botao--verde" disabled={aEnviar}>{aEnviar ? 'A criar…' : 'Continuar para o pagamento'}</button>
+      </div>
+    </form>
+  );
+}

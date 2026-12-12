@@ -32,7 +32,8 @@ export default async function PaginaEventosAdmin({ searchParams }: { searchParam
               <div className="admin__item-cabecalho">
                 <div>
                   <h2>{e.titulo}</h2>
-                  <p>{e.local} · {formatarPeriodoExtenso(e.dataInicio, e.dataFim)} · {e.horario} · {e.formato}</p>
+                  <p>{e.local} · {formatarPeriodoExtenso(e.dataInicio, e.dataFim)} · {e.horario} · {e.sessoes.length > 1 ? `${e.sessoes.length} sessões` : e.formato}</p>
+                  {e.sessoes.length > 1 && <p>{e.sessoes.map((s, i) => `Sessão ${i + 1}: ${s.categoriaNome} · ${s.formato}`).join(' | ')}</p>}
                   <p>Organizador: {e.organizador.nome} ({dono.nome}, {dono.email}) · submetido em {formatarDataHora(criadoEm)}</p>
                   {e.motivoRecusa && <p className="admin__motivo">Motivo da recusa: {e.motivoRecusa}</p>}
                 </div>

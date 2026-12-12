@@ -11,15 +11,18 @@ import { useSessao } from '@/contextos/SessaoContexto';
 import { ErroApi, mensagemDeErro, pedirApi } from '@/servicos/api';
 
 interface LinhaIngresso { nome: string; descricao: string; lugares: string; preco: string; limite: string }
-interface LinhaSessao { data: string; horaInicio: string; horaFim: string; local: string }
+interface LinhaSessao { data: string; horaInicio: string; horaFim: string; local: string; categoria: string; formato: string }
+
+const FORMATOS = ['Presencial', 'Online', 'Híbrido'] as const;
+const PISTA_LOCAL: Record<string, string> = { Online: 'Plataforma ou ligação (ex.: Zoom)', 'Híbrido': 'Local e/ou ligação' };
 
 const INICIAL = {
   organizador: '', nome: '',
-  categoria: '', formato: '', palavrasChave: '', contacto: '', email: '', descricao: '', iban: '',
+  palavrasChave: '', contacto: '', email: '', descricao: '', iban: '',
 };
 const novoIngresso = (nome = ''): LinhaIngresso => ({ nome, descricao: '', lugares: '', preco: '', limite: '10' });
 const INGRESSOS_INICIAIS: LinhaIngresso[] = [novoIngresso('Normal'), novoIngresso('VIP')];
-const SESSOES_INICIAIS: LinhaSessao[] = [{ data: '', horaInicio: '', horaFim: '', local: '' }];
+const SESSOES_INICIAIS: LinhaSessao[] = [{ data: '', horaInicio: '', horaFim: '', local: '', categoria: '', formato: '' }];
 
 export function FormularioCriarEvento({ categorias }: { categorias: Categoria[] }) {
   const { utilizador } = useSessao();
@@ -54,7 +57,7 @@ export function FormularioCriarEvento({ categorias }: { categorias: Categoria[] 
     setSessoes((l) => l.map((x, k) => (k === i ? { ...x, [parte]: valor } : x)));
   const adicionarSessao = () => setSessoes((l) => {
     const u = l[l.length - 1];
-    return [...l, { data: u.data ? diaSeguinte(u.data) : '', horaInicio: u.horaInicio, horaFim: u.horaFim, local: u.local }];
+    return [...l, { data: u.data ? diaSeguinte(u.data) : '', horaInicio: u.horaInicio, horaFim: u.horaFim, local: u.local, categoria: u.categoria, formato: u.formato }];
   });
   const duplicarSessao = (i: number) => setSessoes((l) => {
     const copia = { ...l[i], data: l[i].data ? diaSeguinte(l[i].data) : '' };
@@ -76,10 +79,9 @@ export function FormularioCriarEvento({ categorias }: { categorias: Categoria[] 
     if (!campos.nome.trim()) e.nome = 'Indique o nome do evento.';
     const sessaoIncompleta = sessoes.some((x) => !x.data || !x.horaInicio || !x.horaFim || !x.local.trim());
     if (sessaoIncompleta) e.sessoes = 'Preencha a data, o horário e o local de todas as sessões.';
+    else if (sessoes.some((x) => !x.categoria || !x.formato)) e.sessoes = 'Escolha a categoria e o formato de todas as sessões.';
     else if (sessoes.some((x) => x.horaFim <= x.horaInicio)) e.sessoes = 'Em cada sessão, a hora de fim tem de ser depois da hora de início.';
     else if (new Set(sessoes.map((x) => `${x.data}|${x.horaInicio}|${x.local.trim().toLowerCase()}`)).size !== sessoes.length) e.sessoes = 'Há sessões repetidas (mesmo dia, hora e local).';
-    if (!campos.categoria) e.categoria = 'Escolha uma categoria.';
-    if (!campos.formato) e.formato = 'Escolha o formato.';
     if (!telemovelValido(campos.contacto)) e.contacto = 'Contacto inválido (9 dígitos, começa por 9).';
     if (!emailValido(campos.email)) e.email = 'Email inválido.';
     if (!ibanValido(campos.iban)) e.iban = 'IBAN inválido (AO06 seguido de 21 dígitos).';
@@ -97,11 +99,11 @@ export function FormularioCriarEvento({ categorias }: { categorias: Categoria[] 
     setErroGeral('');
     if (!validar()) return;
 
-    const { organizador, nome, categoria, formato, palavrasChave, contacto, email, descricao, iban } = campos;
+    const { organizador, nome, palavrasChave, contacto, email, descricao, iban } = campos;
     const corpo = new FormData();
     corpo.append('dados', JSON.stringify({
-      organizador, nome, categoria, formato, palavrasChave, contacto, email, descricao, iban,
-      sessoes: sessoes.map((x) => ({ data: x.data, horaInicio: x.horaInicio, horaFim: x.horaFim, local: x.local.trim() })),
+      organizador, nome, palavrasChave, contacto, email, descricao, iban,
+      sessoes: sessoes.map((x) => ({ data: x.data, horaInicio: x.horaInicio, horaFim: x.horaFim, local: x.local.trim(), categoria: x.categoria, formato: x.formato })),
       ingressos: ingressos.map((i) => ({ nome: i.nome, descricao: i.descricao, lugares: Number(i.lugares), preco: Number(i.preco), limiteCompra: Number(i.limite) })),
     }));
 
@@ -163,15 +165,27 @@ export function FormularioCriarEvento({ categorias }: { categorias: Categoria[] 
         {Campo({ nome: 'organizador', rotulo: 'Organizador' })}
         {Campo({ nome: 'nome', rotulo: 'Nome do evento' })}
         <fieldset className="sessoes-form">
-          <legend>Datas, horários e locais</legend>
-          <p className="sessoes-form__ajuda">Um evento pode ter vários dias, com horários e locais diferentes: adicione uma sessão por dia.</p>
+          <legend>Sessões</legend>
+          <p className="sessoes-form__ajuda">Um evento pode ter vários dias, cada um com horário, local, categoria e formato próprios (por exemplo, três dias presenciais e um online): adicione uma sessão por dia.</p>
           {sessoes.map((x, i) => (
             <div className="sessao" key={i}>
               <span className="sessao__numero">{sessoes.length > 1 ? `Sessão ${i + 1}` : 'Sessão'}</span>
               <label className="pilula sessao__data"><input aria-label={`Data da sessão ${i + 1}`} type="date" value={x.data} onChange={(e) => definirSessao(i, 'data', e.target.value)} /></label>
               <label className="pilula"><span>Das</span><input aria-label={`Hora de início da sessão ${i + 1}`} type="time" value={x.horaInicio} onChange={(e) => definirSessao(i, 'horaInicio', e.target.value)} /></label>
               <label className="pilula"><span>às</span><input aria-label={`Hora de fim da sessão ${i + 1}`} type="time" value={x.horaFim} onChange={(e) => definirSessao(i, 'horaFim', e.target.value)} /></label>
-              <label className="pilula sessao__local"><input aria-label={`Local da sessão ${i + 1}`} placeholder="Local" value={x.local} onChange={(e) => definirSessao(i, 'local', e.target.value)} /></label>
+              <label className="pilula sessao__local"><input aria-label={`Local da sessão ${i + 1}`} placeholder={PISTA_LOCAL[x.formato] ?? 'Local'} value={x.local} onChange={(e) => definirSessao(i, 'local', e.target.value)} /></label>
+              <label className="pilula sessao__categoria">
+                <select aria-label={`Categoria da sessão ${i + 1}`} value={x.categoria} onChange={(e) => definirSessao(i, 'categoria', e.target.value)}>
+                  <option value="">Categoria</option>
+                  {categorias.map((c) => <option key={c.slug} value={c.slug}>{c.nome}</option>)}
+                </select>
+              </label>
+              <label className="pilula sessao__formato">
+                <select aria-label={`Formato da sessão ${i + 1}`} value={x.formato} onChange={(e) => definirSessao(i, 'formato', e.target.value)}>
+                  <option value="">Formato</option>
+                  {FORMATOS.map((f) => <option key={f}>{f}</option>)}
+                </select>
+              </label>
               <span className="sessao__accoes">
                 <button type="button" onClick={() => duplicarSessao(i)} disabled={sessoes.length >= MAX_SESSOES} aria-label={`Duplicar a sessão ${i + 1} para o dia seguinte`} title="Duplicar para o dia seguinte">⧉</button>
                 {sessoes.length > 1 && <button type="button" onClick={() => setSessoes((l) => l.filter((_, k) => k !== i))} aria-label={`Remover a sessão ${i + 1}`}>×</button>}
@@ -181,25 +195,6 @@ export function FormularioCriarEvento({ categorias }: { categorias: Categoria[] 
           <button type="button" className="ingresso-copiar" onClick={adicionarSessao} disabled={sessoes.length >= MAX_SESSOES}>+ Adicionar sessão</button>
           {erroDe('sessoes') && <em role="alert">{erroDe('sessoes')}</em>}
         </fieldset>
-
-        <div className="linha">
-          <label className="campo">
-            <span>Categoria</span>
-            <select value={campos.categoria} onChange={definir('categoria')} aria-invalid={!!erros.categoria}>
-              <option value="">Categoria</option>
-              {categorias.map((c) => <option key={c.slug} value={c.slug}>{c.nome}</option>)}
-            </select>
-            {erros.categoria && <em role="alert">{erros.categoria}</em>}
-          </label>
-          <label className="campo">
-            <span>Formato</span>
-            <select value={campos.formato} onChange={definir('formato')} aria-invalid={!!erros.formato}>
-              <option value="">Formato</option>
-              <option>Presencial</option><option>Online</option><option>Híbrido</option>
-            </select>
-            {erros.formato && <em role="alert">{erros.formato}</em>}
-          </label>
-        </div>
 
         <fieldset className="ingressos-form">
           <legend>Tipos de ingresso</legend>

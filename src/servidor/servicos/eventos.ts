@@ -9,34 +9,37 @@ import { apagarFicheiros, guardarFicheiros } from '../armazenamento';
 import type { DadosEvento } from '../validacao/esquemas';
 import { invalidarCatalogo, invalidarEvento } from '../cache/invalidar';
 import { gerarCodigoIngresso } from './ingressos';
-import { ordenarSessoes, resumirSessoes } from '@/utilitarios/sessoes';
+import { ordenarSessoes, resumirFormato, resumirSessoes } from '@/utilitarios/sessoes';
 import { agoraEmLuanda, dataRelatorio, nomeSeguro } from '../relatorios/formato';
 import type { DadosRelatorio } from '../relatorios/tipos';
 
 export const incluirEvento = {
   categoria: true,
   tiposIngresso: { orderBy: { preco: 'asc' } },
-  sessoes: { orderBy: [{ data: 'asc' }, { horaInicio: 'asc' }] },
+  sessoes: { orderBy: [{ data: 'asc' }, { horaInicio: 'asc' }], include: { categoria: true } },
 } satisfies Prisma.EventoInclude;
 const incluir = incluirEvento;
 type EventoBD = Prisma.EventoGetPayload<{ include: typeof incluirEvento }>;
 
-const FORMATO_PARA_BD = { Presencial: 'PRESENCIAL', Online: 'ONLINE', 'Híbrido': 'HIBRIDO' } as const;
-const FORMATO_PARA_UI: Record<string, Formato> = { PRESENCIAL: 'Presencial', ONLINE: 'Online', HIBRIDO: 'Híbrido' };
-const GRADIENTES = [
+export const FORMATO_PARA_BD = { Presencial: 'PRESENCIAL', Online: 'ONLINE', 'Híbrido': 'HIBRIDO' } as const;
+export const FORMATO_PARA_UI: Record<string, Formato> = { PRESENCIAL: 'Presencial', ONLINE: 'Online', HIBRIDO: 'Híbrido' };
+export const GRADIENTES = [
   'linear-gradient(160deg,#1e88e5,#0d47a1)', 'linear-gradient(160deg,#ef8a4b,#4a5a8a)', 'linear-gradient(160deg,#4caf50,#1b5e20)',
   'linear-gradient(160deg,#00695c,#004d40)', 'linear-gradient(160deg,#ffb300,#e65100)', 'linear-gradient(160deg,#8e1b1b,#3b0a0a)',
   'linear-gradient(160deg,#283593,#1a237e)', 'linear-gradient(160deg,#6a1b9a,#311b92)',
 ];
 
-const dia = (d: Date) => d.toISOString().slice(0, 10);
-const data = (iso: string) => new Date(`${iso}T00:00:00Z`);
+export const dia = (d: Date) => d.toISOString().slice(0, 10);
+export const data = (iso: string) => new Date(`${iso}T00:00:00Z`);
 
 export function paraEvento(e: EventoBD): Evento {
   return {
     id: e.slug, titulo: e.titulo, local: e.local, categoria: e.categoria.slug, categoriaNome: e.categoria.nome, formato: FORMATO_PARA_UI[e.formato],
     dataInicio: dia(e.dataInicio), dataFim: e.dataFim ? dia(e.dataFim) : undefined, horario: e.horario,
-    sessoes: e.sessoes.map((s) => ({ data: dia(s.data), horaInicio: s.horaInicio, horaFim: s.horaFim, local: s.local })),
+    sessoes: e.sessoes.map((s) => ({
+      data: dia(s.data), horaInicio: s.horaInicio, horaFim: s.horaFim, local: s.local,
+      formato: FORMATO_PARA_UI[s.formato], categoria: s.categoria.slug, categoriaNome: s.categoria.nome,
+    })),
     descricao: e.descricao,
     organizador: { nome: e.nomeOrganizador, email: e.emailOrganizador, contacto: e.contactoOrganizador },
     palavrasChave: e.palavrasChave, gradiente: e.gradiente, imagem: e.imagemPrincipal ?? undefined,
@@ -76,7 +79,8 @@ export async function listarResumos(f: FiltroResumos = {}): Promise<Pagina<Event
   const termo = normalizar(f.termo ?? '');
   const where: Prisma.EventoWhereInput = {
     estado: 'PUBLICADO',
-    ...(f.categoria && { categoria: { slug: f.categoria } }),
+    // Um evento aparece na categoria de qualquer uma das suas sessões.
+    ...(f.categoria && { sessoes: { some: { categoria: { slug: f.categoria } } } }),
     ...(termo && { textoPesquisa: { contains: termo } }),
     ...(f.destaque && { destaque: true }),
     ...(f.futuros && { OR: [{ dataFim: { gte: hoje() } }, { dataFim: null, dataInicio: { gte: hoje() } }] }),
@@ -141,8 +145,11 @@ function criarSlug(titulo: string) {
 export async function criarEvento(
   donoId: string, d: DadosEvento, principal: File | null, galeria: File[],
 ): Promise<Evento> {
-  const categoria = await bd.categoria.findUnique({ where: { slug: d.categoria } });
-  if (!categoria) throw new ErroAplicacao('Categoria inválida.', 422, { categoria: 'Categoria inválida.' });
+  // Cada sessão tem a sua categoria: confirma que todas existem.
+  const slugs = [...new Set(d.sessoes.map((s) => s.categoria))];
+  const categorias = await bd.categoria.findMany({ where: { slug: { in: slugs } } });
+  const idDe = new Map(categorias.map((c) => [c.slug, c.id]));
+  if (slugs.some((s) => !idDe.has(s))) throw new ErroAplicacao('Categoria inválida numa das sessões.', 422, { sessoes: 'Categoria inválida numa das sessões.' });
   if (!principal) throw new ErroAplicacao('Adicione a imagem principal.', 422, { imagem: 'Adicione a imagem principal.' });
   const fotos = galeria.filter((f) => f.type.startsWith('image/'));
   const videos = galeria.filter((f) => f.type.startsWith('video/'));
@@ -156,20 +163,26 @@ export async function criarEvento(
   const slug = criarSlug(d.nome);
   const sessoes = ordenarSessoes(d.sessoes);
   const resumo = resumirSessoes(sessoes);
+  const formatoResumo = resumirFormato(sessoes.map((s) => s.formato));
 
   let criado: EventoBD;
   try {
     criado = await bd.evento.create({
       data: {
-        slug, titulo: d.nome, local: resumo.local, formato: FORMATO_PARA_BD[d.formato],
+        slug, titulo: d.nome, local: resumo.local, formato: FORMATO_PARA_BD[formatoResumo],
         dataInicio: data(resumo.dataInicio), dataFim: resumo.dataFim ? data(resumo.dataFim) : null,
         horario: resumo.horario, descricao: d.descricao, palavrasChave,
         textoPesquisa: normalizar([d.nome, ...sessoes.map((s) => s.local), d.organizador, ...palavrasChave].join(' ')),
-        sessoes: { create: sessoes.map((s, ordem) => ({ data: data(s.data), horaInicio: s.horaInicio, horaFim: s.horaFim, local: s.local, ordem })) },
+        sessoes: {
+          create: sessoes.map((s, ordem) => ({
+            data: data(s.data), horaInicio: s.horaInicio, horaFim: s.horaFim, local: s.local,
+            formato: FORMATO_PARA_BD[s.formato], categoriaId: idDe.get(s.categoria)!, ordem,
+          })),
+        },
         gradiente: GRADIENTES[Math.floor(Math.random() * GRADIENTES.length)],
         imagemPrincipal, galeria: urlsGaleria,
         nomeOrganizador: d.organizador, emailOrganizador: d.email, contactoOrganizador: d.contacto, iban: d.iban,
-        categoriaId: categoria.id, donoId,
+        categoriaId: idDe.get(sessoes[0].categoria)!, donoId,
         tiposIngresso: { create: d.ingressos.map((t) => ({ nome: t.nome, descricao: t.descricao ?? null, preco: t.preco, lugares: t.lugares, limiteCompra: t.limiteCompra })) },
       },
       include: incluir,
@@ -241,7 +254,10 @@ export async function dadosRelatorio(slug: string, utilizadorId: string, admin =
     const ingressos = t.vendidos + t.oferecidos;
     return { nome: t.nome, preco: t.preco, ingressos, pessoas: ingressos, total: ingressos * t.preco };
   });
-  const sessoes = e.sessoes.map((s) => ({ data: dia(s.data), horaInicio: s.horaInicio, horaFim: s.horaFim, local: s.local }));
+  const sessoes = e.sessoes.map((s) => ({
+    data: dia(s.data), horaInicio: s.horaInicio, horaFim: s.horaFim, local: s.local,
+    formato: FORMATO_PARA_UI[s.formato], categoria: s.categoria.nome,
+  }));
   const ultima = sessoes[sessoes.length - 1];
   const agora = agoraEmLuanda();
   return {
@@ -263,8 +279,8 @@ export async function gerarRelatorioCsv(slug: string, utilizadorId: string): Pro
   const e = await obterGeridoBD(slug, utilizadorId);
   const linhas: (string | number)[][] = [
     ['Evento', e.titulo], ['Organizador', e.nomeOrganizador], [],
-    ['Sessão', 'Data', 'Início', 'Fim', 'Local'],
-    ...e.sessoes.map((s, i) => [i + 1, dia(s.data), s.horaInicio, s.horaFim, s.local]), [],
+    ['Sessão', 'Data', 'Início', 'Fim', 'Local', 'Categoria', 'Formato'],
+    ...e.sessoes.map((s, i) => [i + 1, dia(s.data), s.horaInicio, s.horaFim, s.local, s.categoria.nome, FORMATO_PARA_UI[s.formato]]), [],
     ['Tipo', 'Descrição', 'Preço (Kz)', 'Lugares', 'Vendidos', 'Oferecidos', 'Disponíveis', 'Total vendido (Kz)'],
     ...e.tiposIngresso.map((t) => [t.nome, t.descricao ?? '', t.preco, t.lugares, t.vendidos, t.oferecidos,
       Math.max(t.lugares - t.vendidos - t.oferecidos - t.reservados, 0), t.preco * t.vendidos]),

@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import type { Ingresso } from '@/tipos';
+import { ligacaoWhatsAppBilhetes } from '@/utilitarios/bilhete';
 import { formatarPeriodoExtenso } from '@/utilitarios/formatar';
 
 type Accao = 'png' | 'pdf' | 'partilhar';
@@ -40,6 +41,8 @@ export function AccoesIngresso({ ingresso: i }: { ingresso: Ingresso }) {
   }
 
   const texto = encodeURIComponent(`${resumo}\n${ligacao}`);
+  const origem = typeof window === 'undefined' ? '' : window.location.origin;
+  const whatsapp = ligacaoWhatsAppBilhetes(origem, [{ codigo: i.codigo, evento: i.titulo, tipo: i.tipoNome }]);
 
   return (
     <section className="accoes-ingresso" aria-label="Guardar e partilhar o ingresso">
@@ -52,6 +55,8 @@ export function AccoesIngresso({ ingresso: i }: { ingresso: Ingresso }) {
           {ocupado === 'pdf' ? 'A criar…' : 'PDF'}
         </button>
       </div>
+      <a className="botao botao--verde" href={whatsapp} target="_blank" rel="noopener noreferrer">Enviar por WhatsApp</a>
+      <p className="accoes-ingresso__nota">Abre o WhatsApp com a ligação do bilhete: quem a receber vê o código QR e entra com ele.</p>
       {partilhaNativa ? (
         <button type="button" className="botao accoes-ingresso__partilhar" disabled={ocupado !== null} onClick={() => executar('partilhar')}>
           {ocupado === 'partilhar' ? 'A preparar…' : 'Partilhar (WhatsApp, email…)'}
@@ -59,10 +64,8 @@ export function AccoesIngresso({ ingresso: i }: { ingresso: Ingresso }) {
       ) : (
         <>
           <div className="accoes-ingresso__botoes">
-            <a className="botao botao--contorno-escuro" href={`https://wa.me/?text=${texto}`} target="_blank" rel="noopener noreferrer">WhatsApp</a>
             <a className="botao botao--contorno-escuro" href={`mailto:?subject=${encodeURIComponent(`Ingresso: ${i.titulo}`)}&body=${texto}`}>Email</a>
           </div>
-          <p className="accoes-ingresso__nota">Estes atalhos enviam só o resumo e a ligação do evento. Para enviar o ingresso, guarde primeiro a imagem ou o PDF e anexe-o à mensagem.</p>
         </>
       )}
       {erro && <p className="accoes-ingresso__erro" role="alert">{erro}</p>}

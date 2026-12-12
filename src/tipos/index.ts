@@ -18,14 +18,19 @@ export interface TipoIngresso {
   disponiveis: number;
 }
 
-/** Uma sessão do evento: dia, horário e local próprios (eventos de vários dias ou em vários sítios). */
+/** Uma sessão do evento: dia, horário, local, formato e categoria próprios (ex.: 3 dias presenciais e 1 online). */
 export interface Sessao {
   /** AAAA-MM-DD */
   data: string;
   /** HH:MM */
   horaInicio: string;
   horaFim: string;
+  /** Local físico, ou a plataforma/ligação quando a sessão é online. */
   local: string;
+  formato: Formato;
+  /** Slug da categoria. */
+  categoria: string;
+  categoriaNome: string;
 }
 
 export interface Organizador {
@@ -39,7 +44,9 @@ export interface Evento {
   id: string;
   titulo: string;
   local: string;
+  /** RESUMO: categoria da primeira sessão. A de cada sessão está em `sessoes[].categoria`. */
   categoria: string;
+  /** RESUMO: formato comum a todas as sessões; «Híbrido» se forem diferentes. O de cada sessão está em `sessoes[].formato`. */
   formato: Formato;
   /** Datas no formato AAAA-MM-DD. */
   dataInicio: string;
@@ -126,6 +133,117 @@ export interface Ingresso {
   dataFim?: string;
   horario: string;
   tipoNome: string;
-  origem: 'COMPRA' | 'OFERTA';
+  origem: 'COMPRA' | 'OFERTA' | 'PORTA';
   usado: boolean;
 }
+
+// ---------- Publicidade ----------
+export type Pacote = 'SITE' | 'SITE_REDES' | 'PREMIUM';
+export type EstadoCampanha = 'AGUARDA_PAGAMENTO' | 'EM_ANALISE' | 'ACTIVA' | 'RECUSADA';
+export type EstadoInfluenciador = 'PENDENTE' | 'APROVADO' | 'RECUSADO' | 'SUSPENSO';
+export type EstadoProposta = 'ABERTA' | 'ACEITE' | 'PAGA' | 'RECUSADA' | 'CANCELADA';
+export type ParteNegociacao = 'PUBLICITADOR' | 'INFLUENCIADOR';
+
+/** O que qualquer visitante vê de um evento publicitado. */
+export interface Anuncio {
+  id: string;
+  titulo: string;
+  descricao: string;
+  local: string;
+  formato: Formato;
+  categoria: string;
+  categoriaNome: string;
+  /** AAAA-MM-DD */
+  dataInicio: string;
+  dataFim: string;
+  horario: string;
+  /** Ligação externa para comprar ingressos ou saber mais. */
+  ligacao?: string;
+  imagem: string;
+  gradiente: string;
+  organizador: string;
+  pacote: Pacote;
+}
+
+/** Perfil de influenciador visível no catálogo (sem contactos: a negociação passa pela Billet). */
+export interface InfluenciadorPublico {
+  id: string;
+  nomeArtistico: string;
+  nicho: string;
+  cidade: string;
+  descricao: string;
+  seguidores: number;
+  instagram?: string;
+  tiktok?: string;
+  youtube?: string;
+  facebook?: string;
+  cacheBase: number;
+  foto?: string;
+}
+
+export interface InfluenciadorPerfil extends InfluenciadorPublico {
+  estado: EstadoInfluenciador;
+  motivoRecusa?: string;
+}
+
+export interface MensagemNegociacao {
+  id: string;
+  autor: ParteNegociacao;
+  texto: string;
+  valor?: number;
+  criadoEm: string;
+}
+
+export interface PropostaVista {
+  id: string;
+  estado: EstadoProposta;
+  /** Valor em cima da mesa (Kz). */
+  cache: number;
+  ultimaOfertaPor: ParteNegociacao;
+  comissaoPercentagem: number;
+  /** Parte da Billet e parte do influenciador, calculadas sobre `cache`. */
+  comissao: number;
+  valorInfluenciador: number;
+  repassadoEm?: string;
+  mensagens: MensagemNegociacao[];
+  influenciador: Pick<InfluenciadorPublico, 'id' | 'nomeArtistico' | 'nicho' | 'seguidores' | 'foto'>;
+  campanha: { id: string; titulo: string; dataInicio: string; local: string };
+  /** O utilizador que pede é o publicitador ou o influenciador? */
+  eu: ParteNegociacao;
+  /** Pode aceitar a oferta actual (só quem NÃO fez a última oferta). */
+  podeAceitar: boolean;
+}
+
+export interface CampanhaGestao extends Anuncio {
+  estado: EstadoCampanha;
+  motivoRecusa?: string;
+  preco: number;
+  activaAte?: string;
+  redesIncluidas: number;
+  redesPublicadas: number;
+  propostas: PropostaVista[];
+  criadoEm: string;
+}
+
+// ---------- Lugares para evento ----------
+export type EstadoEspaco = 'PENDENTE' | 'PUBLICADO' | 'RECUSADO' | 'ARQUIVADO';
+
+export interface Espaco {
+  id: string;
+  nome: string;
+  tipo: string;
+  descricao: string;
+  provincia: string;
+  cidade: string;
+  endereco: string;
+  capacidade: number;
+  /** «A partir de», Kz por dia. Ausente = sob consulta. */
+  preco?: number;
+  comodidades: string[];
+  imagens: string[];
+  estado: EstadoEspaco;
+  motivoRecusa?: string;
+}
+
+/** Contactos do proprietário: só são mostrados a utilizadores com sessão e email confirmado. */
+export interface ContactoEspaco { contacto: string; email: string; proprietario: string }

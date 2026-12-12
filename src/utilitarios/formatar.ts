@@ -67,3 +67,10 @@ export function normalizar(texto: string): string {
 export function formatarDataHora(valor: string | Date): string {
   return new Date(valor).toLocaleString('pt-AO', { timeZone: 'Africa/Luanda', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
 }
+
+/** Ligação `wa.me` que abre o WhatsApp com a mensagem pronta. Aceita números angolanos de 9 dígitos (+244) ou já com indicativo; sem número, o utilizador escolhe o contacto. */
+export function ligacaoWhatsApp(texto: string, telemovel?: string | null): string {
+  const digitos = (telemovel ?? '').replace(/\D/g, '');
+  const numero = /^9\d{8}$/.test(digitos) ? `244${digitos}` : digitos.length >= 11 ? digitos : '';
+  return `https://wa.me/${numero}?text=${encodeURIComponent(texto)}`;
+}

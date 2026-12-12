@@ -42,8 +42,13 @@ export async function expirarSeVencido(pedidoId: string) {
 
 interface ItemPedido { eventoId: string; tipoId: string; quantidade: number }
 
+interface OpcoesPedido {
+  /** Venda à porta: o pedido é do organizador, não exige vendas abertas e ignora o limite por compra. */
+  porta?: { operadorEhAdmin: boolean; email?: string; contacto?: string };
+}
+
 /** Cria o pedido e reserva os lugares de forma atómica. Os preços vêm sempre da base de dados. */
-export async function criarPedido(utilizadorId: string, itens: ItemPedido[]) {
+export async function criarPedido(utilizadorId: string, itens: ItemPedido[], opcoes: OpcoesPedido = {}) {
   await libertarPedidosExpirados();
 
   const agrupados = new Map<string, ItemPedido>();
@@ -59,8 +64,9 @@ export async function criarPedido(utilizadorId: string, itens: ItemPedido[]) {
     const tipo = tipos.find((t) => t.id === i.tipoId && t.evento.slug === i.eventoId);
     if (!tipo) throw naoEncontrado('Um dos ingressos já não está disponível.');
     if (tipo.evento.estado !== 'PUBLICADO') throw conflito(`O evento «${tipo.evento.titulo}» não está disponível.`);
-    if (tipo.evento.vendasEncerradas) throw conflito(`As vendas de «${tipo.evento.titulo}» estão encerradas.`);
-    if (i.quantidade > tipo.limiteCompra) throw new ErroAplicacao(`Máximo de ${tipo.limiteCompra} ingressos «${tipo.nome}» por compra.`, 422);
+    if (opcoes.porta && tipo.evento.donoId !== utilizadorId && !opcoes.porta.operadorEhAdmin) throw naoEncontrado('Um dos ingressos já não está disponível.');
+    if (!opcoes.porta && tipo.evento.vendasEncerradas) throw conflito(`As vendas de «${tipo.evento.titulo}» estão encerradas.`);
+    if (!opcoes.porta && i.quantidade > tipo.limiteCompra) throw new ErroAplicacao(`Máximo de ${tipo.limiteCompra} ingressos «${tipo.nome}» por compra.`, 422);
     return { tipo, quantidade: i.quantidade };
   });
 
@@ -74,6 +80,7 @@ export async function criarPedido(utilizadorId: string, itens: ItemPedido[]) {
     const criado = await tx.pedido.create({
       data: {
         utilizadorId, total, expiraEm: new Date(Date.now() + MINUTOS_RESERVA * 60_000),
+        ...(opcoes.porta && { porta: true, emailComprador: opcoes.porta.email ?? null, contactoComprador: opcoes.porta.contacto ?? null }),
         itens: { create: resolvidos.map((r) => ({ tipoIngressoId: r.tipo.id, quantidade: r.quantidade, precoUnitario: r.tipo.preco })) },
       },
     });
@@ -115,7 +122,8 @@ export async function confirmarPedido(pedidoId: string) {
       await tx.ingresso.createMany({
         data: pedido.itens.flatMap((i) => Array.from({ length: i.quantidade }, () => ({
           codigo: gerarCodigoIngresso(), eventoId: i.tipoIngresso.eventoId, tipoIngressoId: i.tipoIngressoId,
-          utilizadorId: pedido.utilizadorId, pedidoId: pedido.id, origem: 'COMPRA' as const,
+          // À porta os ingressos não ficam na conta do organizador: quem os tem é quem os apresenta.
+          utilizadorId: pedido.porta ? null : pedido.utilizadorId, pedidoId: pedido.id, origem: pedido.porta ? 'PORTA' as const : 'COMPRA' as const,
         }))),
       });
       slugs = pedido.itens.map((i) => i.tipoIngresso.evento.slug);

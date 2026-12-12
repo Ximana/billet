@@ -11,11 +11,14 @@ type EstadoEvento = 'PENDENTE' | 'PUBLICADO' | 'RECUSADO' | 'ARQUIVADO';
 
 // ---------- resumo ----------
 export async function contarPendencias() {
-  const [eventos, reembolsos] = await Promise.all([
+  const [eventos, reembolsos, campanhas, influenciadores, lugares] = await Promise.all([
     bd.evento.count({ where: { estado: 'PENDENTE' } }),
     bd.pedido.count({ where: { estado: 'REEMBOLSAR' } }),
+    bd.campanha.count({ where: { estado: 'EM_ANALISE' } }),
+    bd.influenciador.count({ where: { estado: 'PENDENTE' } }),
+    bd.espaco.count({ where: { estado: 'PENDENTE' } }),
   ]);
-  return { eventos, reembolsos };
+  return { eventos, reembolsos, campanhas, influenciadores, lugares };
 }
 
 export async function obterResumo() {

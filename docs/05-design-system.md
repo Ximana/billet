@@ -19,6 +19,8 @@ O design oficial é o PDF **BILLET.pdf** (11 slides, base **1440 px**). O site f
 
 **Use sempre as variáveis**, nunca valores hexadecimais soltos.
 
+**Modo claro obrigatório.** O design só existe em modo claro. `:root { color-scheme: only light }` e `viewport.colorScheme = 'only light'` (em `layout.tsx`) impedem o escurecimento automático de telemóveis; não os remova. Se algum dia houver tema escuro, terá de ser desenhado de propósito.
+
 ## Tipografia
 
 - **Poppins** (pesos 300/400/500/600/700, variável CSS `--fonte`), carregada com `next/font` em `src/app/layout.tsx`.

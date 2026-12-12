@@ -46,3 +46,21 @@ export async function lerJson(req: Request): Promise<unknown> {
     throw new ErroAplicacao('Corpo do pedido inválido.', 400);
   }
 }
+
+/** Lê um pedido multipart com o campo `dados` (JSON) e vários ficheiros no campo indicado. */
+export async function lerDadosMultipart(req: Request, campoFicheiros: string): Promise<{ dados: unknown; ficheiros: File[] }> {
+  let form: FormData;
+  try {
+    form = await req.formData();
+  } catch {
+    throw new ErroAplicacao('Corpo do pedido inválido.', 400);
+  }
+  let dados: unknown;
+  try {
+    dados = JSON.parse(String(form.get('dados') ?? ''));
+  } catch {
+    throw new ErroAplicacao('Dados inválidos.', 400);
+  }
+  const ficheiros = form.getAll(campoFicheiros).filter((f): f is File => f instanceof File && f.size > 0);
+  return { dados, ficheiros };
+}
