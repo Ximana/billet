@@ -128,6 +128,7 @@ export function Cabecalho() {
                   <Link href="/meus-ingressos" role="menuitem">Meus ingressos</Link>
                   <Link href="/favoritos" role="menuitem">Favoritos</Link>
                   <Link href="/vender/gerir" role="menuitem">Gerir eventos</Link>
+                  <Link href="/lugares/meus" role="menuitem">Os meus espaços</Link>
                   {utilizador.papel === 'ADMIN' && <Link href="/administracao" role="menuitem">Administração</Link>}
                   <button type="button" role="menuitem" onClick={async () => { await sair(); router.push('/'); router.refresh(); }}>Sair</button>
                 </div>

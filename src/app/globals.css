@@ -890,3 +890,6 @@ a.admin__cartao:hover { border-color: var(--amarelo); }
 @media (max-width: 900px) { .lugar__corpo { grid-template-columns: 1fr; gap: 1.2rem; } }
 .gestao__porta .botao--amarelo, .lugar-contacto .botao--amarelo, .entrada .botao--amarelo, .porta .botao--amarelo { color: #1b1b1b; }
 .lugar__info > .pilula { display: inline-block; width: auto; }
+.lugar-accoes { display: flex; gap: .6rem; flex-wrap: wrap; margin: .2rem 0 1rem; }
+.lugar-accoes .botao { display: inline-flex; align-items: center; justify-content: center; text-decoration: none; }
+.lugar-accoes .botao--amarelo { color: #1b1b1b; }

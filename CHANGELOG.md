@@ -9,6 +9,8 @@ Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/). Versões em `pac
 - **Entrada com leitor de QR:** em «Gerir evento», o botão «Entrada» (`/vender/gerir/:id/entrada`) abre a câmara, lê o QR, confirma que o ingresso existe e é deste evento e invalida-o no mesmo passo (atómico: dois leitores não deixam entrar o mesmo QR duas vezes). Mostra autorizado / já utilizado / não autorizado, o histórico e quantos já entraram; aceita também o código escrito à mão.
 - **Comprar na porta:** em «Gerir evento», o botão «Comprar na porta» (`/vender/gerir/:id/porta`) vende ingressos ao vivo (funciona com as vendas online encerradas). Depois da confirmação do pagamento (Multicaixa Express ou Referência), a pessoa «Entra agora» (os QR ficam usados) ou recebe o QR para entrar depois (no ecrã, por WhatsApp, impresso ou por email). Os ingressos ficam sem conta (`origem = PORTA`).
 - **Bilhete por WhatsApp:** nova página pública `/bilhete/:codigo` com o QR. «Enviar por WhatsApp» em «Meus ingressos» e «Receber também no WhatsApp» após o pagamento abrem o WhatsApp com a ligação do bilhete. O email com o QR depois do pagamento já existia e passa a incluir a ligação do bilhete.
+- Semente (`npm run bd:semente`): 6 espaços de exemplo, 3 influenciadores aprovados e 2 anúncios activos (ids fixos, não duplica ao repetir).
+- «Cadastrar o meu espaço» e «Os meus espaços» em `/lugares` e no menu da conta.
 - Migração `20261211120000_entrada_porta_e_espacos` (`Pedido.porta/emailComprador/contactoComprador`, `OrigemIngresso.PORTA`, tabela `Espaco`).
 
 ### Alterado

@@ -1,0 +1,4 @@
+cd ~/Projects/Billet/billet
+DATABASE_URL='postgresql://neondb_owner:npg_B4fRvLTkH8Pc@ep-autumn-wind-bd90qoat-pooler.c-8.us-east-2.aws.neon.tech/neondb?sslmode=require&channel_binding=require' \
+DIRECT_URL='postgresql://neondb_owner:npg_B4fRvLTkH8Pc@ep-autumn-wind-bd90qoat.c-8.us-east-2.aws.neon.tech/neondb?sslmode=require&channel_binding=require' \
+npx prisma migrate deploy

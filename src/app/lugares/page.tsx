@@ -18,7 +18,8 @@ export default async function PaginaLugares({ searchParams }: { searchParams: Pr
   return (
     <section className="contentor">
       <h1 className="titulo-seccao">Lugares para evento</h1>
-      <p className="migalhas">Procure o espaço ideal e fale directamente com o proprietário. Tem um espaço? <Link href="/lugares/cadastrar">Cadastre-o aqui</Link>.</p>
+      <p className="migalhas">Procure o espaço ideal e fale directamente com o proprietário.</p>
+      <p className="lugar-accoes"><Link href="/lugares/cadastrar" className="botao botao--amarelo">Cadastrar o meu espaço</Link> <Link href="/lugares/meus" className="botao botao--contorno">Os meus espaços</Link></p>
       <form className="lugar-filtros" method="get" role="search">
         <input name="q" defaultValue={p.q} placeholder="Nome, bairro ou cidade" aria-label="Pesquisar" maxLength={80} />
         <select name="provincia" defaultValue={provincia ?? ''} aria-label="Província"><option value="">Todas as províncias</option>{PROVINCIAS.map((x) => <option key={x}>{x}</option>)}</select>
