@@ -4,8 +4,10 @@ import { useRouter } from 'next/navigation';
 import { useState, type FormEvent } from 'react';
 import { Modal } from '@/componentes/ui/Modal';
 import { mensagemDeErro, pedirApi } from '@/servicos/api';
+import { useT } from '@/i18n/cliente';
 
 export function BotaoRecusar({ slug, titulo }: { slug: string; titulo: string }) {
+  const t = useT();
   const router = useRouter();
   const [aberto, setAberto] = useState(false);
   const [erro, setErro] = useState('');
@@ -14,7 +16,7 @@ export function BotaoRecusar({ slug, titulo }: { slug: string; titulo: string })
   async function recusar(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const motivo = String(new FormData(e.currentTarget).get('motivo') ?? '').trim();
-    if (!motivo) return setErro('Indique o motivo da recusa.');
+    if (!motivo) return setErro(t('Indique o motivo da recusa.'));
     setATrabalhar(true);
     setErro('');
     try {
@@ -30,16 +32,16 @@ export function BotaoRecusar({ slug, titulo }: { slug: string; titulo: string })
 
   return (
     <>
-      <button type="button" className="botao botao--pequeno botao--vermelho" onClick={() => setAberto(true)}>Recusar</button>
+      <button type="button" className="botao botao--pequeno botao--vermelho" onClick={() => setAberto(true)}>{t('Recusar')}</button>
       {aberto && (
-        <Modal titulo={`Recusar «${titulo}»`} aoFechar={() => setAberto(false)}>
+        <Modal titulo={t('Recusar «{titulo}»', { titulo })} aoFechar={() => setAberto(false)}>
           <form onSubmit={recusar} className="formulario-simples">
-            <p>O motivo será enviado por email ao organizador.</p>
-            <label className="campo"><span>Motivo</span><textarea name="motivo" rows={4} maxLength={500} /></label>
+            <p>{t('O motivo será enviado por email ao organizador.')}</p>
+            <label className="campo"><span>{t('Motivo')}</span><textarea name="motivo" rows={4} maxLength={500} /></label>
             {erro && <em role="alert">{erro}</em>}
             <div className="compra__accoes">
-              <button type="submit" className="botao botao--vermelho" disabled={aTrabalhar}>{aTrabalhar ? 'A enviar…' : 'Recusar evento'}</button>
-              <button type="button" className="botao botao--contorno" onClick={() => setAberto(false)}>Cancelar</button>
+              <button type="submit" className="botao botao--vermelho" disabled={aTrabalhar}>{aTrabalhar ? t('A enviar…') : t('Recusar evento')}</button>
+              <button type="button" className="botao botao--contorno" onClick={() => setAberto(false)}>{t('Cancelar')}</button>
             </div>
           </form>
         </Modal>

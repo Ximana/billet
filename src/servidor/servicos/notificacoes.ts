@@ -14,13 +14,16 @@ export async function notificarCompra(pedidoId: string) {
     if (!pedido || pedido.ingressos.length === 0) return;
     const ingressos = await Promise.all(pedido.ingressos.map(async (i) => ({
       titulo: i.evento.titulo, tipo: i.tipoIngresso.nome, codigo: i.codigo, local: i.evento.local, horario: i.evento.horario,
-      periodo: formatarPeriodoExtenso(i.evento.dataInicio.toISOString().slice(0, 10), i.evento.dataFim?.toISOString().slice(0, 10)),
+      inicio: i.evento.dataInicio.toISOString().slice(0, 10), fim: i.evento.dataFim?.toISOString().slice(0, 10),
       qrBase64: (await QRCode.toDataURL(i.codigo, { margin: 1, width: 240 })).split(',')[1],
     })));
     // Vendas à porta: só há email se o organizador o recolheu; nunca vai para a conta do organizador.
     const destino = pedido.porta ? pedido.emailComprador : pedido.utilizador.email;
     if (!destino) return;
-    await enviarEmail(destino, modelos.confirmacaoCompra({ nome: pedido.utilizador.nome, total: pedido.total, ingressos, porta: pedido.porta }));
+    await enviarEmail(destino, (idioma) => modelos.confirmacaoCompra({
+      nome: pedido.utilizador.nome, total: pedido.total, porta: pedido.porta,
+      ingressos: ingressos.map(({ inicio, fim, ...i }) => ({ ...i, periodo: formatarPeriodoExtenso(inicio, fim, idioma) })),
+    }));
   } catch (e) {
     console.error('[notificacoes] compra', e);
   }
@@ -29,7 +32,7 @@ export async function notificarCompra(pedidoId: string) {
 export async function notificarReembolsoPendente(pedidoId: string) {
   try {
     const p = await bd.pedido.findUnique({ where: { id: pedidoId }, include: { utilizador: true } });
-    if (p) await enviarEmail(p.utilizador.email, modelos.reembolsoPendente({ nome: p.utilizador.nome, total: p.total }));
+    if (p) await enviarEmail(p.utilizador.email, () => modelos.reembolsoPendente({ nome: p.utilizador.nome, total: p.total }));
   } catch (e) {
     console.error('[notificacoes] reembolso pendente', e);
   }

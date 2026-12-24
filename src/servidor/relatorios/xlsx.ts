@@ -2,6 +2,8 @@ import { LOGO_ALTURA, LOGO_LARGURA, LOGO_PNG_BASE64 } from './logo';
 import { linhasInfo } from './formato';
 import type { DadosRelatorio } from './tipos';
 import { criarZip } from './zip';
+import type { Idioma } from '@/i18n/config';
+import { traduzir } from '@/i18n/traduzir';
 
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const NS = 'http://schemas.openxmlformats.org/spreadsheetml/2006/main';
@@ -57,31 +59,32 @@ function celulaXml(ref: string, c: Celula): string {
 }
 
 /** Relatório de vendas em Excel (.xlsx), com o logótipo da Billet. Os números são numéricos (somáveis). */
-export function gerarXlsx(d: DadosRelatorio): Buffer {
+export function gerarXlsx(d: DadosRelatorio, idioma: Idioma = 'pt-AO'): Buffer {
+  const t = (s: string) => traduzir(idioma, s);
   const linhas: { alt?: number; celulas: Celula[]; juntar?: string }[] = [];
   const vazias = (n: number) => { for (let i = 0; i < n; i++) linhas.push({ celulas: [] }); };
 
   vazias(5); // espaço do logótipo (linhas 1–5)
-  linhas.push({ celulas: [{ v: 'RESUMO DE VENDAS', e: E.titulo }], alt: 22 });
-  for (const l of linhasInfo(d)) {
+  linhas.push({ celulas: [{ v: t('RESUMO DE VENDAS'), e: E.titulo }], alt: 22 });
+  for (const l of linhasInfo(d, idioma)) {
     linhas.push({ celulas: [{ v: null, rico: { negrito: l.rotulo ? `${l.rotulo}: ` : '', normal: l.valor } }] });
   }
   vazias(1);
-  linhas.push({ celulas: [{ v: 'TIPO', e: E.cabEsq }, { v: 'INGRESSOS', e: E.cabDir }, { v: 'PESSOAS', e: E.cabDir }, { v: 'TOTAL (KZ)', e: E.cabDir }] });
+  linhas.push({ celulas: [{ v: t('TIPO'), e: E.cabEsq }, { v: t('INGRESSOS'), e: E.cabDir }, { v: t('PESSOAS'), e: E.cabDir }, { v: t('TOTAL (KZ)'), e: E.cabDir }] });
   for (const t of d.tipos) {
     linhas.push({ celulas: [{ v: t.nome.toUpperCase() }, { v: t.ingressos, e: E.inteiro }, { v: t.pessoas, e: E.inteiro }, { v: t.total, e: E.dinheiro }] });
   }
-  linhas.push({ celulas: [{ v: 'TOTAL', e: E.totalEsq }, { v: d.totais.ingressos, e: E.totalInt }, { v: d.totais.pessoas, e: E.totalInt }, { v: d.totais.total, e: E.totalDin }] });
+  linhas.push({ celulas: [{ v: t('TOTAL'), e: E.totalEsq }, { v: d.totais.ingressos, e: E.totalInt }, { v: d.totais.pessoas, e: E.totalInt }, { v: d.totais.total, e: E.totalDin }] });
   vazias(1);
   const pag = (rotulo: string, valor: number, ultimo = false) =>
     linhas.push({ celulas: [{ v: null }, { v: rotulo, e: ultimo ? E.totalEsq : E.rotuloNeg }, { v: null, e: ultimo ? E.totalEsq : 0 }, { v: valor, e: ultimo ? E.totalDin : E.dinheiro }], juntar: 'B:C' });
-  pag('REFERÊNCIA', d.pagamentos.referencia);
-  pag('MULTICAIXA EXPRESS', d.pagamentos.multicaixaExpress);
-  pag('OFERTA', d.pagamentos.oferta);
-  pag('TOTAL EFECTIVO', d.pagamentos.efectivo, true);
+  pag(t('REFERÊNCIA'), d.pagamentos.referencia);
+  pag(t('MULTICAIXA EXPRESS'), d.pagamentos.multicaixaExpress);
+  pag(t('OFERTA'), d.pagamentos.oferta);
+  pag(t('TOTAL EFECTIVO'), d.pagamentos.efectivo, true);
   vazias(3);
-  linhas.push({ celulas: [{ v: 'GERADO PELA BILLET ANGOLA', e: E.rodape }], juntar: 'A:D' });
-  linhas.push({ celulas: [{ v: `DATA DO RELATÓRIO ${d.geradoEm.data} | ${d.geradoEm.hora}`, e: E.rodape }], juntar: 'A:D' });
+  linhas.push({ celulas: [{ v: t('GERADO PELA BILLET ANGOLA'), e: E.rodape }], juntar: 'A:D' });
+  linhas.push({ celulas: [{ v: `${t('DATA DO RELATÓRIO')} ${d.geradoEm.data} | ${d.geradoEm.hora}`, e: E.rodape }], juntar: 'A:D' });
 
   const juntas: string[] = [];
   const linhasXml = linhas.map((l, i) => {

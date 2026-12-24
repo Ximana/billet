@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { ErroApi, mensagemDeErro, pedirApi } from '@/servicos/api';
+import { useIdioma, useT } from '@/i18n/cliente';
 
 interface Resumo { evento: string; total: number; entraram: number; porTipo: { nome: string; total: number; entraram: number }[] }
 interface Leitura { id: number; ok: boolean; titulo: string; detalhe: string; hora: string }
@@ -10,6 +11,7 @@ const PAUSA_APOS_LEITURA_MS = 2200;
 
 /** Leitor de códigos QR na porta: lê com a câmara (ou código escrito), confirma o ingresso e invalida-o no mesmo passo. */
 export function LeitorEntrada({ eventoId }: { eventoId: string }) {
+  const tr = useT(); const idioma = useIdioma();
   const video = useRef<HTMLVideoElement>(null);
   const tela = useRef<HTMLCanvasElement>(null);
   const corrente = useRef<MediaStream | null>(null);
@@ -35,18 +37,18 @@ export function LeitorEntrada({ eventoId }: { eventoId: string }) {
     let leitura: Leitura;
     try {
       const r = await pedirApi<{ evento: string; tipo: string; codigo: string }>('/api/ingressos/validar', { metodo: 'POST', corpo: { codigo, eventoId } });
-      leitura = { id: Date.now(), ok: true, titulo: 'ENTRADA AUTORIZADA', detalhe: `Ingresso ${r.tipo} · ${r.codigo}`, hora: new Date().toLocaleTimeString('pt-AO') };
+      leitura = { id: Date.now(), ok: true, titulo: tr('ENTRADA AUTORIZADA'), detalhe: tr('Ingresso {tipo} · {codigo}', { tipo: r.tipo, codigo: r.codigo }), hora: new Date().toLocaleTimeString(idioma === 'en' ? 'en-GB' : idioma) };
       navigator.vibrate?.(120);
       actualizarResumo();
     } catch (e) {
-      leitura = { id: Date.now(), ok: false, titulo: e instanceof ErroApi && e.estado === 409 ? 'JÁ UTILIZADO' : 'NÃO AUTORIZADO', detalhe: mensagemDeErro(e), hora: new Date().toLocaleTimeString('pt-AO') };
+      leitura = { id: Date.now(), ok: false, titulo: e instanceof ErroApi && e.estado === 409 ? tr('JÁ UTILIZADO') : tr('NÃO AUTORIZADO'), detalhe: mensagemDeErro(e), hora: new Date().toLocaleTimeString(idioma === 'en' ? 'en-GB' : idioma) };
       navigator.vibrate?.([80, 60, 80]);
     }
     setUltimaLeitura(leitura);
     setLeituras((l) => [leitura, ...l].slice(0, 12));
     pausadoAte.current = Date.now() + PAUSA_APOS_LEITURA_MS;
     ocupado.current = false;
-  }, [eventoId, actualizarResumo]);
+  }, [eventoId, actualizarResumo, tr, idioma]);
 
   const parar = useCallback(() => {
     cancelAnimationFrame(quadro.current);
@@ -58,7 +60,7 @@ export function LeitorEntrada({ eventoId }: { eventoId: string }) {
 
   async function iniciar() {
     setErroCamara('');
-    if (!navigator.mediaDevices?.getUserMedia) return setErroCamara('Este navegador não permite usar a câmara. Escreva o código à mão.');
+    if (!navigator.mediaDevices?.getUserMedia) return setErroCamara(tr('Este navegador não permite usar a câmara. Escreva o código à mão.'));
     try {
       const jsQR = (await import('jsqr')).default;
       const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 } }, audio: false });
@@ -87,8 +89,8 @@ export function LeitorEntrada({ eventoId }: { eventoId: string }) {
     } catch (e) {
       parar();
       setErroCamara(e instanceof DOMException && e.name === 'NotAllowedError'
-        ? 'Sem permissão para usar a câmara. Permita o acesso nas definições do navegador ou escreva o código à mão.'
-        : 'Não foi possível abrir a câmara. Escreva o código à mão.');
+        ? tr('Sem permissão para usar a câmara. Permita o acesso nas definições do navegador ou escreva o código à mão.')
+        : tr('Não foi possível abrir a câmara. Escreva o código à mão.'));
     }
   }
 
@@ -101,7 +103,7 @@ export function LeitorEntrada({ eventoId }: { eventoId: string }) {
     <div className="entrada">
       {resumo && (
         <div className="entrada__resumo" aria-live="polite">
-          <p><strong>{resumo.entraram}</strong> de <strong>{resumo.total}</strong> ingressos já entraram</p>
+          <p><strong>{resumo.entraram}</strong> de <strong>{resumo.total}</strong>{' '}{tr('ingressos já entraram')}</p>
           <progress max={Math.max(resumo.total, 1)} value={resumo.entraram} />
           {resumo.porTipo.length > 1 && <ul>{resumo.porTipo.map((t) => <li key={t.nome}>{t.nome}: {t.entraram}/{t.total}</li>)}</ul>}
         </div>
@@ -114,8 +116,8 @@ export function LeitorEntrada({ eventoId }: { eventoId: string }) {
       <canvas ref={tela} hidden />
 
       {!aLer
-        ? <button type="button" className="botao botao--verde botao--largo" onClick={iniciar}>Abrir leitor de QR</button>
-        : <button type="button" className="botao botao--contorno" onClick={parar}>Parar leitor</button>}
+        ? <button type="button" className="botao botao--verde botao--largo" onClick={iniciar}>{tr('Abrir leitor de QR')}</button>
+        : <button type="button" className="botao botao--contorno" onClick={parar}>{tr('Parar leitor')}</button>}
       {erroCamara && <em role="alert">{erroCamara}</em>}
 
       {ultimaLeitura && (
@@ -126,15 +128,15 @@ export function LeitorEntrada({ eventoId }: { eventoId: string }) {
       )}
 
       <form className="entrada__manual" onSubmit={aoSubmeter}>
-        <label className="campo"><span>Ou escreva o código do ingresso</span>
-          <input value={manual} onChange={(e) => setManual(e.target.value)} placeholder="BLT-XXXXXXXXXX" autoCapitalize="characters" autoComplete="off" />
+        <label className="campo"><span>{tr('Ou escreva o código do ingresso')}</span>
+          <input value={manual} onChange={(e) => setManual(e.target.value)} placeholder={tr('BLT-XXXXXXXXXX')} autoCapitalize="characters" autoComplete="off" />
         </label>
-        <button type="submit" className="botao botao--amarelo" disabled={!manual.trim()}>Validar</button>
+        <button type="submit" className="botao botao--amarelo" disabled={!manual.trim()}>{tr('Validar')}</button>
       </form>
 
       {leituras.length > 0 && (
         <section className="entrada__historico">
-          <h2>Últimas leituras</h2>
+          <h2>{tr('Últimas leituras')}</h2>
           <ul>{leituras.map((l) => <li key={l.id} className={l.ok ? 'ok' : 'erro'}><span>{l.hora}</span> {l.titulo} — {l.detalhe}</li>)}</ul>
         </section>
       )}

@@ -102,6 +102,9 @@ export interface ItemCarrinho {
   tipoNome: string;
   preco: number;
   periodo: string;
+  /** Datas do evento, para o período seguir o idioma escolhido (carrinhos antigos só têm `periodo`). */
+  dataInicio?: string;
+  dataFim?: string;
   local: string;
 }
 

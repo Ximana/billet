@@ -1,0 +1,19 @@
+import type { Metadata } from 'next';
+import { Suspense } from 'react';
+import { FormularioAutenticacao } from '@/componentes/autenticacao/FormularioAutenticacao';
+import { tradutor } from '@/i18n/traduzir';
+
+export async function generateMetadata({ params }: { params: Promise<{ idioma: string }> }): Promise<Metadata> {
+  const t = tradutor((await params).idioma);
+  return { title: t('Entrar') };
+}
+
+export default function PaginaEntrar() {
+  return (
+    <section className="contentor">
+      <Suspense fallback={null}>
+        <FormularioAutenticacao modo="entrar" />
+      </Suspense>
+    </section>
+  );
+}

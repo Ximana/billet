@@ -1,6 +1,8 @@
 import 'server-only';
 import { NextResponse } from 'next/server';
 import { ZodError } from 'zod';
+import { idiomaDoPedido } from '@/i18n/servidor';
+import { traduzirFrase } from '@/i18n/traduzir';
 import { ErroAplicacao, proibido } from './erros';
 
 export const json = (dados: unknown, estado = 200, cabecalhos?: HeadersInit) => NextResponse.json(dados, { status: estado, headers: cabecalhos });
@@ -23,6 +25,12 @@ type Contexto<P> = { params: Promise<P> };
 /** Envolve um handler: valida a origem, resolve params e converte erros em respostas JSON `{ erro, campos? }`. */
 export function manipulador<P = object>(fn: (req: Request, params: P) => Promise<Response>) {
   return async (req: Request, ctx: Contexto<P>): Promise<Response> => {
+    // As mensagens são escritas em português de Angola no código e traduzidas aqui, à saída.
+    const falha = (mensagem: string, estado: number, campos?: Record<string, string>) => {
+      const idioma = idiomaDoPedido(req);
+      const traduzidos = campos && Object.fromEntries(Object.entries(campos).map(([c, m]) => [c, traduzirFrase(idioma, m)]));
+      return json({ erro: traduzirFrase(idioma, mensagem), campos: traduzidos }, estado);
+    };
     try {
       if (!['GET', 'HEAD'].includes(req.method)) verificarOrigem(req);
       return await fn(req, await ctx.params);
@@ -30,11 +38,11 @@ export function manipulador<P = object>(fn: (req: Request, params: P) => Promise
       if (e instanceof ZodError) {
         const campos: Record<string, string> = {};
         for (const p of e.issues) campos[String(p.path[0] ?? 'geral')] ??= p.message;
-        return json({ erro: Object.values(campos)[0] ?? 'Dados inválidos.', campos }, 422);
+        return falha(Object.values(campos)[0] ?? 'Dados inválidos.', 422, campos);
       }
-      if (e instanceof ErroAplicacao) return json({ erro: e.message, campos: e.campos }, e.estado);
+      if (e instanceof ErroAplicacao) return falha(e.message, e.estado, e.campos);
       console.error('[api]', e);
-      return json({ erro: 'Ocorreu um erro inesperado. Tente novamente.' }, 500);
+      return falha('Ocorreu um erro inesperado. Tente novamente.', 500);
     }
   };
 }

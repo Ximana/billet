@@ -5,6 +5,10 @@ Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/). Versões em `pac
 ## [Não lançado]
 
 ### Adicionado
+- O site está disponível em português (Angola), português (Portugal) e inglês, com selector no cabeçalho. Endereços inalterados; a escolha fica num cookie (`billet_idioma`). Ligações como `/en/sobre` abrem directamente num idioma.
+- Traduzidos: interface, mensagens de erro, emails (no idioma da conta do destinatário), relatórios PDF/Excel/CSV e o ingresso em PNG/PDF.
+- **Migração da base de dados:** `Utilizador.idioma` (`npm run bd:implantar`).
+- Páginas movidas para `src/app/[idioma]/`; textos em `src/i18n/`. Ver `docs/14-idiomas.md`.
 - **Lugares para evento:** nova aba «Lugares» (`/lugares`). Proprietários cadastram espaços (tipo, localização, capacidade, preço «a partir de», comodidades, até 8 fotos, contacto) em `/lugares/cadastrar`; a administração aprova (Administração → Lugares). Quem organiza eventos procura por texto, província, tipo, capacidade e preço, vê o espaço e, com conta confirmada, os contactos do proprietário (WhatsApp, chamada, email) e pode enviar um pedido de informação por email. O proprietário edita, arquiva e reactiva em `/lugares/meus`. Cadastro gratuito.
 - **Entrada com leitor de QR:** em «Gerir evento», o botão «Entrada» (`/vender/gerir/:id/entrada`) abre a câmara, lê o QR, confirma que o ingresso existe e é deste evento e invalida-o no mesmo passo (atómico: dois leitores não deixam entrar o mesmo QR duas vezes). Mostra autorizado / já utilizado / não autorizado, o histórico e quantos já entraram; aceita também o código escrito à mão.
 - **Comprar na porta:** em «Gerir evento», o botão «Comprar na porta» (`/vender/gerir/:id/porta`) vende ingressos ao vivo (funciona com as vendas online encerradas). Depois da confirmação do pagamento (Multicaixa Express ou Referência), a pessoa «Entra agora» (os QR ficam usados) ou recebe o QR para entrar depois (no ecrã, por WhatsApp, impresso ou por email). Os ingressos ficam sem conta (`origem = PORTA`).

@@ -1,0 +1,40 @@
+import type { Metadata } from 'next';
+import { SeletorPapel } from '@/componentes/administracao/SeletorPapel';
+import { BarraPesquisa } from '@/componentes/ui/BarraPesquisa';
+import { exigirAdminPagina } from '@/servidor/autenticacao/sessao';
+import { listarUtilizadores } from '@/servidor/servicos/administracao';
+import { formatarDataHora } from '@/utilitarios/formatar';
+import { tradutor } from '@/i18n/traduzir';
+
+export async function generateMetadata({ params }: { params: Promise<{ idioma: string }> }): Promise<Metadata> {
+  const t = tradutor((await params).idioma);
+  return { title: t('Utilizadores') };
+}
+
+export default async function PaginaUtilizadores({ params, searchParams }: { searchParams: Promise<{ q?: string }> } & { params: Promise<{ idioma: string }> }) {
+  const { idioma } = await params; const t = tradutor(idioma);
+  const eu = await exigirAdminPagina('/administracao/utilizadores');
+  const { q = '' } = await searchParams;
+  const utilizadores = await listarUtilizadores(q);
+  return (
+    <>
+      <div className="barra-titulo"><BarraPesquisa accao="/administracao/utilizadores" placeholder={t('Pesquisar por nome ou email...')} valorInicial={q} /></div>
+      {utilizadores.length === 0 ? <p className="vazio">{t('Nenhum utilizador encontrado.')}</p> : (
+        <div className="tabela-rolavel">
+          <table className="tabela">
+            <thead><tr><th>{t('Nome')}</th><th>{t('Contacto')}</th><th>{t('Registado em')}</th><th>{t('Eventos')}</th><th>{t('Ingressos')}</th><th>{t('Papel')}</th></tr></thead>
+            <tbody>
+              {utilizadores.map((u) => (
+                <tr key={u.id}>
+                  <td>{u.nome}<br /><small>{u.email}</small> <span className={`etiqueta etiqueta--${u.emailVerificado ? 'ok' : 'aviso'}`}>{u.emailVerificado ? 'confirmado' : t('por confirmar')}</span></td><td>{u.contacto}</td><td>{formatarDataHora(u.criadoEm, idioma)}</td>
+                  <td>{u.eventos}</td><td>{u.ingressos}</td>
+                  <td><SeletorPapel id={u.id} papel={u.papel} eu={u.id === eu.id} /></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </>
+  );
+}

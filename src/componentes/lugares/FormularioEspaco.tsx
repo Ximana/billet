@@ -9,11 +9,13 @@ import { ErroApi, mensagemDeErro, pedirApi } from '@/servicos/api';
 import { comprimirImagem } from '@/utilitarios/comprimirImagem';
 import { COMODIDADES, MAX_IMAGENS_ESPACO, PRECO_MINIMO_ESPACO, PROVINCIAS, TIPOS_ESPACO } from '@/utilitarios/espacos';
 import { emailValido, telemovelValido } from '@/utilitarios/validacao';
+import { useT } from '@/i18n/cliente';
 
 const VAZIO = { nome: '', tipo: '', descricao: '', provincia: '', cidade: '', endereco: '', capacidade: '', preco: '', contacto: '', email: '' };
 
 /** Cadastro e edição de um espaço para eventos. */
 export function FormularioEspaco({ espaco }: { espaco?: Espaco }) {
+  const tr = useT();
   const router = useRouter();
   const { utilizador } = useSessao();
   const [campos, setCampos] = useState(espaco
@@ -43,17 +45,17 @@ export function FormularioEspaco({ espaco }: { espaco?: Espaco }) {
 
   function validar() {
     const e: Record<string, string> = {};
-    if (campos.nome.trim().length < 3) e.nome = 'Indique o nome do espaço.';
-    if (!campos.tipo) e.tipo = 'Escolha o tipo de espaço.';
-    if (campos.descricao.trim().length < 20) e.descricao = 'Descreva o espaço (pelo menos 20 caracteres).';
-    if (!campos.provincia) e.provincia = 'Escolha a província.';
-    if (campos.cidade.trim().length < 2) e.cidade = 'Indique a cidade ou município.';
-    if (campos.endereco.trim().length < 3) e.endereco = 'Indique a morada.';
-    if (!(Number(campos.capacidade) >= 1)) e.capacidade = 'Indique a capacidade (nº de pessoas).';
-    if (campos.preco && !(Number(campos.preco) >= PRECO_MINIMO_ESPACO)) e.preco = 'Preço inválido. Deixe em branco para «sob consulta».';
-    if (!telemovelValido(campos.contacto)) e.contacto = 'Contacto inválido (9 dígitos, começa por 9).';
-    if (!emailValido(campos.email)) e.email = 'Email inválido.';
-    if (total < 1) e.imagens = 'Adicione pelo menos uma foto do espaço.';
+    if (campos.nome.trim().length < 3) e.nome = tr('Indique o nome do espaço.');
+    if (!campos.tipo) e.tipo = tr('Escolha o tipo de espaço.');
+    if (campos.descricao.trim().length < 20) e.descricao = tr('Descreva o espaço (pelo menos 20 caracteres).');
+    if (!campos.provincia) e.provincia = tr('Escolha a província.');
+    if (campos.cidade.trim().length < 2) e.cidade = tr('Indique a cidade ou município.');
+    if (campos.endereco.trim().length < 3) e.endereco = tr('Indique a morada.');
+    if (!(Number(campos.capacidade) >= 1)) e.capacidade = tr('Indique a capacidade (nº de pessoas).');
+    if (campos.preco && !(Number(campos.preco) >= PRECO_MINIMO_ESPACO)) e.preco = tr('Preço inválido. Deixe em branco para «sob consulta».');
+    if (!telemovelValido(campos.contacto)) e.contacto = tr('Contacto inválido (9 dígitos, começa por 9).');
+    if (!emailValido(campos.email)) e.email = tr('Email inválido.');
+    if (total < 1) e.imagens = tr('Adicione pelo menos uma foto do espaço.');
     setErros(e);
     return Object.keys(e).length === 0;
   }
@@ -92,69 +94,69 @@ export function FormularioEspaco({ espaco }: { espaco?: Espaco }) {
   return (
     <form className="pub-form" onSubmit={aoSubmeter} noValidate>
       <fieldset>
-        <legend>1. O espaço</legend>
-        {campo('nome', 'Nome do espaço')}
+        <legend>{tr('1. O espaço')}</legend>
+        {campo('nome', tr('Nome do espaço'))}
         <label className="pub-campo">
-          <span>Tipo de espaço</span>
+          <span>{tr('Tipo de espaço')}</span>
           <select value={campos.tipo} onChange={definir('tipo')} aria-invalid={!!erros.tipo}>
-            <option value="">Escolha…</option>
-            {TIPOS_ESPACO.map((t) => <option key={t}>{t}</option>)}
+            <option value="">{tr('Escolha…')}</option>
+            {TIPOS_ESPACO.map((x) => <option key={x} value={x}>{tr(x)}</option>)}
           </select>
           {erros.tipo && <em role="alert">{erros.tipo}</em>}
         </label>
         <label className="pub-campo">
-          <span>Descrição</span>
+          <span>{tr('Descrição')}</span>
           <textarea rows={5} value={campos.descricao} onChange={definir('descricao')} maxLength={3000} aria-invalid={!!erros.descricao} />
           {erros.descricao && <em role="alert">{erros.descricao}</em>}
         </label>
         <div className="pub-linha">
-          {campo('capacidade', 'Capacidade (pessoas)', { tipo: 'number', modo: 'numeric' })}
-          {campo('preco', 'Preço a partir de (Kz por dia)', { tipo: 'number', modo: 'numeric', ajuda: 'Deixe em branco para «sob consulta».' })}
+          {campo('capacidade', tr('Capacidade (pessoas)'), { tipo: 'number', modo: 'numeric' })}
+          {campo('preco', tr('Preço a partir de (Kz por dia)'), { tipo: 'number', modo: 'numeric', ajuda: tr('Deixe em branco para «sob consulta».') })}
         </div>
         <fieldset className="lugar-comodidades">
-          <legend>Comodidades</legend>
+          <legend>{tr('Comodidades')}</legend>
           {COMODIDADES.map((c) => (
-            <label key={c}><input type="checkbox" checked={comodidades.includes(c)} onChange={(e) => setComodidades((l) => e.target.checked ? [...l, c] : l.filter((x) => x !== c))} /> {c}</label>
+            <label key={c}><input type="checkbox" checked={comodidades.includes(c)} onChange={(e) => setComodidades((l) => e.target.checked ? [...l, c] : l.filter((x) => x !== c))} /> {tr(c)}</label>
           ))}
         </fieldset>
       </fieldset>
 
       <fieldset>
-        <legend>2. Localização</legend>
+        <legend>{tr('2. Localização')}</legend>
         <div className="pub-linha">
           <label className="pub-campo">
-            <span>Província</span>
+            <span>{tr('Província')}</span>
             <select value={campos.provincia} onChange={definir('provincia')} aria-invalid={!!erros.provincia}>
-              <option value="">Escolha…</option>
+              <option value="">{tr('Escolha…')}</option>
               {PROVINCIAS.map((p) => <option key={p}>{p}</option>)}
             </select>
             {erros.provincia && <em role="alert">{erros.provincia}</em>}
           </label>
-          {campo('cidade', 'Cidade / município')}
+          {campo('cidade', tr('Cidade / município'))}
         </div>
-        {campo('endereco', 'Morada', { ajuda: 'Rua, bairro e um ponto de referência.' })}
+        {campo('endereco', tr('Morada'), { ajuda: tr('Rua, bairro e um ponto de referência.') })}
       </fieldset>
 
       <fieldset>
-        <legend>3. Fotos (até {MAX_IMAGENS_ESPACO}; a primeira é a capa)</legend>
+        <legend>{tr('3. Fotos (até {MAX_IMAGENS_ESPACO}; a primeira é a capa)', { MAX_IMAGENS_ESPACO })}</legend>
         <div className="lugar-fotos">
           {mantidas.map((u, i) => (
             <figure key={u}>
-              <ImagemCloudinary src={u} alt={`Foto ${i + 1}`} width={160} height={120} sizes="160px" proporcao="4:3" />
-              <button type="button" onClick={() => setMantidas((l) => l.filter((x) => x !== u))} aria-label={`Remover foto ${i + 1}`}>×</button>
+              <ImagemCloudinary src={u} alt={tr('Foto {n}', { n: i + 1 })} width={160} height={120} sizes="160px" proporcao="4:3" />
+              <button type="button" onClick={() => setMantidas((l) => l.filter((x) => x !== u))} aria-label={tr('Remover foto {n}', { n: i + 1 })}>×</button>
             </figure>
           ))}
           {previas.map((u, i) => (
             <figure key={u}>
               {/* eslint-disable-next-line @next/next/no-img-element -- pré-visualização local (blob:) */}
-              <img src={u} alt={`Nova foto ${i + 1}`} width={160} height={120} />
-              <button type="button" onClick={() => setNovas((l) => l.filter((_, j) => j !== i))} aria-label={`Remover nova foto ${i + 1}`}>×</button>
+              <img src={u} alt={tr('Nova foto {n}', { n: i + 1 })} width={160} height={120} />
+              <button type="button" onClick={() => setNovas((l) => l.filter((_, j) => j !== i))} aria-label={tr('Remover nova foto {n}', { n: i + 1 })}>×</button>
             </figure>
           ))}
         </div>
         {total < MAX_IMAGENS_ESPACO && (
           <label className="pub-ficheiro">
-            <span>Adicionar fotos</span>
+            <span>{tr('Adicionar fotos')}</span>
             <input type="file" accept="image/*" multiple onChange={(e) => { acrescentar(e.target.files); e.target.value = ''; }} />
           </label>
         )}
@@ -162,19 +164,19 @@ export function FormularioEspaco({ espaco }: { espaco?: Espaco }) {
       </fieldset>
 
       <fieldset>
-        <legend>4. Contacto para reservas</legend>
+        <legend>{tr('4. Contacto para reservas')}</legend>
         <div className="pub-linha">
-          {campo('contacto', 'Telemóvel / WhatsApp', { tipo: 'tel', modo: 'tel' })}
+          {campo('contacto', tr('Telemóvel / WhatsApp'), { tipo: 'tel', modo: 'tel' })}
           {campo('email', 'Email', { tipo: 'email', modo: 'email' })}
         </div>
-        <small>Só utilizadores com conta confirmada veem estes contactos.</small>
+        <small>{tr('Só utilizadores com conta confirmada veem estes contactos.')}</small>
       </fieldset>
 
       {erroGeral && <em role="alert">{erroGeral}</em>}
       <button type="submit" className="botao botao--verde botao--largo" disabled={aEnviar}>
-        {aEnviar ? 'A guardar…' : espaco ? 'Guardar alterações' : 'Submeter para aprovação'}
+        {aEnviar ? tr('A guardar…') : espaco ? tr('Guardar alterações') : tr('Submeter para aprovação')}
       </button>
-      {!espaco && <small>A nossa equipa revê cada espaço antes de o publicar. Avisamos por email.</small>}
+      {!espaco && <small>{tr('A nossa equipa revê cada espaço antes de o publicar. Avisamos por email.')}</small>}
     </form>
   );
 }

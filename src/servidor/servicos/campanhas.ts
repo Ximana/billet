@@ -138,7 +138,7 @@ export async function avisarNovasPropostas(campanhaId: string, influenciadorIds?
     include: { influenciador: { include: { utilizador: true } }, campanha: true },
   });
   for (const p of propostas) {
-    await enviarEmail(p.influenciador.utilizador.email, modelos.aviso({
+    await enviarEmail(p.influenciador.utilizador.email, () => modelos.aviso({
       nome: p.influenciador.utilizador.nome, assunto: `Nova proposta: ${p.campanha.titulo}`, titulo: 'Recebeu uma proposta de publicidade',
       linhas: [`O evento «${p.campanha.titulo}» quer a sua divulgação. Oferta inicial: ${formatarKz(p.cache)}.`, 'Pode aceitar, recusar ou propor outro valor.'],
       accao: { rotulo: 'Ver a proposta', caminho: '/publicitar/influenciador' },
@@ -209,7 +209,7 @@ export async function accaoProposta(propostaId: string, utilizadorId: string, a:
   }
 
   const alvo = eu === 'PUBLICITADOR' ? p.influenciador.utilizador : await bd.utilizador.findUniqueOrThrow({ where: { id: p.campanha.donoId } });
-  await enviarEmail(alvo.email, modelos.aviso({
+  await enviarEmail(alvo.email, () => modelos.aviso({
     nome: alvo.nome, assunto: `Proposta «${p.campanha.titulo}»: novidade`, titulo: 'A negociação teve um avanço',
     linhas: [`Evento: ${p.campanha.titulo}.`, `${eu === 'PUBLICITADOR' ? 'O publicitador' : p.influenciador.nomeArtistico}: ${resumo}`],
     accao: { rotulo: 'Abrir a negociação', caminho: eu === 'PUBLICITADOR' ? '/publicitar/influenciador' : `/publicitar/campanhas/${p.campanhaId}` },
@@ -266,7 +266,7 @@ export async function decidirCampanha(id: string, decisao: 'ACTIVA' | 'RECUSADA'
   });
   if (r.count === 0) throw conflito('A campanha já foi decidida.');
   const ok = decisao === 'ACTIVA';
-  await enviarEmail(c.dono.email, modelos.aviso({
+  await enviarEmail(c.dono.email, () => modelos.aviso({
     nome: c.dono.nome, assunto: ok ? `Campanha aprovada: ${c.titulo}` : `Campanha não aprovada: ${c.titulo}`,
     titulo: ok ? 'A sua campanha está no ar' : 'A sua campanha não foi aprovada',
     linhas: ok
@@ -303,7 +303,7 @@ export async function marcarRepasse(propostaId: string) {
   const r = await bd.proposta.updateMany({ where: { id: propostaId, repassadoEm: null }, data: { repassadoEm: new Date() } });
   if (r.count === 0) throw conflito('Este repasse já foi registado.');
   const { influenciador } = repartirCache(p.cache, p.comissaoPercentagem);
-  await enviarEmail(p.influenciador.utilizador.email, modelos.aviso({
+  await enviarEmail(p.influenciador.utilizador.email, () => modelos.aviso({
     nome: p.influenciador.utilizador.nome, assunto: `Pagamento enviado: ${p.campanha.titulo}`, titulo: 'O seu cachê foi repassado',
     linhas: [`Enviámos ${formatarKz(influenciador)} referentes a «${p.campanha.titulo}» (cachê de ${formatarKz(p.cache)} menos ${p.comissaoPercentagem}% de comissão da Billet).`],
   }));

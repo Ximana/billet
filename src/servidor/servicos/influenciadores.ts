@@ -51,7 +51,7 @@ export async function guardarPerfil(utilizadorId: string, d: DadosInfluenciador,
   if (novaFoto && existente?.foto) await apagarFicheiros([existente.foto]);
   if (!existente) {
     const u = await bd.utilizador.findUniqueOrThrow({ where: { id: utilizadorId } });
-    await enviarEmail(u.email, modelos.aviso({
+    await enviarEmail(u.email, () => modelos.aviso({
       nome: u.nome, assunto: 'Recebemos o seu cadastro de influenciador', titulo: 'Cadastro recebido',
       linhas: ['Recebemos o seu perfil de influenciador. A nossa equipa vai analisá-lo e avisamos assim que for aprovado.'],
       accao: { rotulo: 'Ver o meu perfil', caminho: '/publicitar/influenciador' },
@@ -77,7 +77,7 @@ export async function decidirInfluenciador(id: string, decisao: 'APROVADO' | 'RE
   if (i.estado === decisao) throw conflito('O perfil já está neste estado.');
   await bd.influenciador.update({ where: { id }, data: { estado: decisao, motivoRecusa: decisao === 'APROVADO' ? null : motivo ?? null } });
   const aprovado = decisao === 'APROVADO';
-  await enviarEmail(i.utilizador.email, modelos.aviso({
+  await enviarEmail(i.utilizador.email, () => modelos.aviso({
     nome: i.utilizador.nome,
     assunto: aprovado ? 'O seu perfil de influenciador foi aprovado' : 'Actualização do seu perfil de influenciador',
     titulo: aprovado ? 'Perfil aprovado' : decisao === 'SUSPENSO' ? 'Perfil suspenso' : 'Perfil não aprovado',

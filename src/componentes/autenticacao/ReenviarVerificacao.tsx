@@ -2,8 +2,10 @@
 
 import { useState } from 'react';
 import { mensagemDeErro, pedirApi } from '@/servicos/api';
+import { useT } from '@/i18n/cliente';
 
 export function ReenviarVerificacao({ classe = 'botao--amarelo' }: { classe?: string }) {
+  const t = useT();
   const [estado, setEstado] = useState<'inicial' | 'a-enviar' | 'enviado'>('inicial');
   const [erro, setErro] = useState('');
 
@@ -22,7 +24,7 @@ export function ReenviarVerificacao({ classe = 'botao--amarelo' }: { classe?: st
   return (
     <span className="accao">
       <button type="button" className={`botao botao--pequeno ${classe}`} onClick={reenviar} disabled={estado !== 'inicial'}>
-        {estado === 'a-enviar' ? 'A enviar…' : estado === 'enviado' ? 'Email enviado' : 'Reenviar email'}
+        {estado === 'a-enviar' ? t('A enviar…') : estado === 'enviado' ? t('Email enviado') : t('Reenviar email')}
       </button>
       {erro && <em role="alert">{erro}</em>}
     </span>

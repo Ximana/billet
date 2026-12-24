@@ -1,5 +1,7 @@
 import type { Ingresso } from '@/tipos';
 import { formatarPeriodoExtenso } from './formatar';
+import { traduzir } from '@/i18n/traduzir';
+import { paraIdioma } from '@/i18n/config';
 
 /**
  * Exportação do ingresso feita inteiramente no navegador (sem pedidos extra ao servidor e sem bibliotecas):
@@ -66,7 +68,8 @@ function rectArredondado(ctx: CanvasRenderingContext2D, x: number, y: number, l:
   ctx.roundRect(x, y, l, a, r);
 }
 
-async function desenhar(i: Ingresso): Promise<HTMLCanvasElement> {
+async function desenhar(i: Ingresso, idioma: string): Promise<HTMLCanvasElement> {
+  const t = (s: string) => traduzir(paraIdioma(idioma), s);
   const [qr] = await Promise.all([carregarQr(i.codigo), document.fonts?.ready]);
   const fonte = getComputedStyle(document.body).fontFamily || 'system-ui, sans-serif';
 
@@ -89,7 +92,7 @@ async function desenhar(i: Ingresso): Promise<HTMLCanvasElement> {
   ctx.textAlign = 'right';
   ctx.fillStyle = AMARELO;
   ctx.font = `500 26px ${fonte}`;
-  ctx.fillText('INGRESSO', LARGURA - 48, 78);
+  ctx.fillText(t('INGRESSO'), LARGURA - 48, 78);
   ctx.textAlign = 'left';
 
   // Título do evento
@@ -114,10 +117,10 @@ async function desenhar(i: Ingresso): Promise<HTMLCanvasElement> {
     for (const l of linhas) { ctx.fillText(l, 48, y); y += 36; }
     y += 14;
   };
-  detalhe('Data', formatarPeriodoExtenso(i.dataInicio, i.dataFim));
-  detalhe('Horário', i.horario);
-  detalhe('Local', i.local);
-  detalhe('Ingresso', `${i.tipoNome}${i.origem === 'OFERTA' ? ' (oferta)' : ''}`);
+  detalhe(t('Data'), formatarPeriodoExtenso(i.dataInicio, i.dataFim, idioma));
+  detalhe(t('Horário'), t(i.horario));
+  detalhe(t('Local'), t(i.local));
+  detalhe(t('Ingresso'), `${i.tipoNome}${i.origem === 'OFERTA' ? t(' (oferta)') : ''}`);
 
   // Linha picotada
   y = y + 20;
@@ -142,7 +145,7 @@ async function desenhar(i: Ingresso): Promise<HTMLCanvasElement> {
   ctx.font = `600 28px "Courier New", monospace`;
   ctx.fillText(i.codigo, LARGURA / 2, topoQr + caixa + 44);
   ctx.font = `400 22px ${fonte}`;
-  ctx.fillText('Apresente este código à entrada do evento', LARGURA / 2, topoQr + caixa + 80);
+  ctx.fillText(t('Apresente este código à entrada do evento'), LARGURA / 2, topoQr + caixa + 80);
 
   // Estado «já utilizado»
   if (i.usado) {
@@ -153,7 +156,7 @@ async function desenhar(i: Ingresso): Promise<HTMLCanvasElement> {
     rectArredondado(ctx, -190, -42, 380, 84, 14); ctx.fill();
     ctx.fillStyle = '#ffffff';
     ctx.font = `700 40px ${fonte}`;
-    ctx.fillText('JÁ UTILIZADO', 0, 14);
+    ctx.fillText(t('JÁ UTILIZADO'), 0, 14);
     ctx.restore();
   }
   ctx.textAlign = 'left';
@@ -172,13 +175,13 @@ async function desenhar(i: Ingresso): Promise<HTMLCanvasElement> {
 const paraBlob = (canvas: HTMLCanvasElement, tipo: string, qualidade?: number) =>
   new Promise<Blob>((ok, falha) => canvas.toBlob((b) => (b ? ok(b) : falha(new Error('Não foi possível criar a imagem.'))), tipo, qualidade));
 
-export async function gerarPng(i: Ingresso): Promise<Blob> {
-  return paraBlob(await desenhar(i), 'image/png');
+export async function gerarPng(i: Ingresso, idioma = 'pt-AO'): Promise<Blob> {
+  return paraBlob(await desenhar(i, idioma), 'image/png');
 }
 
 /** PDF de uma página (largura de 420 pt, ≈ A5) com a imagem do ingresso. Sem bibliotecas: 5 objectos PDF. */
-export async function gerarPdf(i: Ingresso): Promise<Blob> {
-  const canvas = await desenhar(i);
+export async function gerarPdf(i: Ingresso, idioma = 'pt-AO'): Promise<Blob> {
+  const canvas = await desenhar(i, idioma);
   const jpeg = new Uint8Array(await (await paraBlob(canvas, 'image/jpeg', 0.92)).arrayBuffer());
   const larguraPt = 420;
   const alturaPt = Math.round((larguraPt * canvas.height) / canvas.width);

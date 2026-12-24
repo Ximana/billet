@@ -28,6 +28,8 @@ Esta pasta é a **fonte única de verdade** do projecto. Quem entra na equipa l�
 | 11 | [Operação e manutenção](11-operacao-e-manutencao.md) | Cron, logs, backups, segurança, resolução de problemas |
 | 12 | [Pagamentos reais](12-pagamentos-reais.md) | Como ligar a EMIS/Multicaixa |
 | 13 | [Roadmap e pendências](13-roadmap-e-pendencias.md) | O que falta e limites conhecidos |
+| 14 | [Idiomas](14-idiomas.md) | Português (AO e PT) e inglês: como funciona e como acrescentar textos |
+| 15 | [Publicar os idiomas online](15-publicar-idiomas-online.md) | Passo a passo para actualizar a Vercel e o Neon |
 
 Ficheiros relacionados na raiz: [`README.md`](../README.md) · [`CHANGELOG.md`](../CHANGELOG.md) · [`CONTRIBUTING.md`](../CONTRIBUTING.md) · [`.env.example`](../.env.example).
 

@@ -1,4 +1,6 @@
 import 'server-only';
+import type { Idioma } from '@/i18n/config';
+import { traduzir } from '@/i18n/traduzir';
 import type { Prisma } from '@prisma/client';
 import type { Evento, EventoResumo, Formato, Pagina } from '@/tipos';
 import { normalizar } from '@/utilitarios/formatar';
@@ -192,7 +194,7 @@ export async function criarEvento(
     throw erro;
   }
   const dono = await bd.utilizador.findUnique({ where: { id: donoId } });
-  if (dono) await enviarEmail(dono.email, modelos.eventoSubmetido({ nome: dono.nome, evento: criado.titulo }));
+  if (dono) await enviarEmail(dono.email, () => modelos.eventoSubmetido({ nome: dono.nome, evento: criado.titulo }));
   return paraEvento(criado);
 }
 
@@ -227,7 +229,7 @@ export async function oferecerIngressos(
     });
   });
   invalidarEvento(slug);
-  await enviarEmail(oferta.email, modelos.ofertaIngressos({
+  await enviarEmail(oferta.email, () => modelos.ofertaIngressos({
     nome: destinatario?.nome, evento: e.titulo, organizador: e.nomeOrganizador, tipo: tipo.nome,
     quantidade: oferta.quantidade, temConta: !!destinatario,
   }));
@@ -275,18 +277,19 @@ export async function dadosRelatorio(slug: string, utilizadorId: string, admin =
 
 export const nomeFicheiroRelatorio = (d: DadosRelatorio, extensao: string) => `relatorio-${nomeSeguro(d.evento)}.${extensao}`;
 
-export async function gerarRelatorioCsv(slug: string, utilizadorId: string): Promise<{ nome: string; csv: string }> {
+export async function gerarRelatorioCsv(slug: string, utilizadorId: string, idioma: Idioma = 'pt-AO'): Promise<{ nome: string; csv: string }> {
+  const t = (s: string) => traduzir(idioma, s);
   const e = await obterGeridoBD(slug, utilizadorId);
   const linhas: (string | number)[][] = [
-    ['Evento', e.titulo], ['Organizador', e.nomeOrganizador], [],
-    ['Sessão', 'Data', 'Início', 'Fim', 'Local', 'Categoria', 'Formato'],
-    ...e.sessoes.map((s, i) => [i + 1, dia(s.data), s.horaInicio, s.horaFim, s.local, s.categoria.nome, FORMATO_PARA_UI[s.formato]]), [],
-    ['Tipo', 'Descrição', 'Preço (Kz)', 'Lugares', 'Vendidos', 'Oferecidos', 'Disponíveis', 'Total vendido (Kz)'],
+    [t('Evento'), e.titulo], [t('Organizador'), e.nomeOrganizador], [],
+    [t('Sessão'), t('Data'), t('Início'), t('Fim'), t('Local'), t('Categoria'), t('Formato')],
+    ...e.sessoes.map((s, i) => [i + 1, dia(s.data), s.horaInicio, s.horaFim, t(s.local), t(s.categoria.nome), t(FORMATO_PARA_UI[s.formato])]), [],
+    [t('Tipo'), t('Descrição'), t('Preço (Kz)'), t('Lugares'), t('Vendidos'), t('Oferecidos'), t('Disponíveis'), t('Total vendido (Kz)')],
     ...e.tiposIngresso.map((t) => [t.nome, t.descricao ?? '', t.preco, t.lugares, t.vendidos, t.oferecidos,
       Math.max(t.lugares - t.vendidos - t.oferecidos - t.reservados, 0), t.preco * t.vendidos]),
     [],
-    ['Total vendido (Kz)', e.tiposIngresso.reduce((s, t) => s + t.preco * t.vendidos, 0)],
-    ['Previsão de venda (Kz)', e.tiposIngresso.reduce((s, t) => s + t.preco * t.lugares, 0)],
+    [t('Total vendido (Kz)'), e.tiposIngresso.reduce((s, t) => s + t.preco * t.vendidos, 0)],
+    [t('Previsão de venda (Kz)'), e.tiposIngresso.reduce((s, t) => s + t.preco * t.lugares, 0)],
   ];
   const celula = (v: string | number) => `"${String(v).replace(/"/g, '""')}"`;
   return { nome: `relatorio-${e.slug}.csv`, csv: '\uFEFF' + linhas.map((l) => l.map(celula).join(';')).join('\r\n') };

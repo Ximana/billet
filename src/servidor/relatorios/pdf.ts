@@ -1,6 +1,8 @@
 import { LOGO_ALTURA, LOGO_LARGURA, LOGO_PNG_BASE64 } from './logo';
 import { kz, linhasInfo } from './formato';
 import type { DadosRelatorio } from './tipos';
+import type { Idioma } from '@/i18n/config';
+import { traduzir } from '@/i18n/traduzir';
 
 // Larguras (1/1000 em) do Helvetica, caracteres 32–126 (tabelas AFM padrão do PDF).
 const L_NORMAL = [278,278,355,556,556,889,667,191,333,333,389,584,278,333,278,278,556,556,556,556,556,556,556,556,556,556,278,278,584,584,584,556,1015,667,667,722,722,667,611,778,722,278,500,667,556,833,722,778,667,778,722,667,611,722,667,944,667,667,611,278,278,278,469,556,333,556,556,500,556,556,278,556,556,222,222,500,222,833,556,556,556,556,333,500,278,556,500,722,500,500,500,334,260,334,584];
@@ -82,7 +84,8 @@ function dadosPng(png: Buffer) {
 }
 
 /** Relatório de vendas em PDF (A4), no modelo da Billet: logótipo, tabelas com linhas amarelas, rodapé e numeração. */
-export function gerarPdf(d: DadosRelatorio): Buffer {
+export function gerarPdf(d: DadosRelatorio, idioma: Idioma = 'pt-AO'): Buffer {
+  const t = (s: string) => traduzir(idioma, s);
   const A4 = { l: 595.28, a: 841.89 };
   const ME = 60, MD = A4.l - 60, TOPO = A4.a - 56, BASE = 140;
   const paginas: Pagina[] = [new Pagina()];
@@ -99,11 +102,11 @@ export function gerarPdf(d: DadosRelatorio): Buffer {
   p.logo(ME, y - logoA, logoL, logoA);
   y -= logoA + 38;
 
-  p.texto(ME, y, 'RESUMO DE VENDAS', 'F2', 15);
+  p.texto(ME, y, t('RESUMO DE VENDAS'), 'F2', 15);
   y -= 26;
 
   // Informação (rótulo a negrito + valor)
-  for (const l of linhasInfo(d)) {
+  for (const l of linhasInfo(d, idioma)) {
     const rotulo = l.rotulo ? `${l.rotulo}: ` : '';
     const recuo = largura(rotulo, 'F2', 9.5);
     const linhas = quebrar(l.valor, 'F1', 9.5, MD - ME - recuo);
@@ -120,10 +123,10 @@ export function gerarPdf(d: DadosRelatorio): Buffer {
   // Tabela de tipos
   const cI = 345, cP = 425, cT = MD; // colunas (alinhadas à direita)
   const cabecalho = () => {
-    p.texto(ME + 6, y, 'TIPO', 'F2', 9.5);
-    p.texto(cI, y, 'INGRESSOS', 'F2', 9.5, '0 0 0', 'd');
-    p.texto(cP, y, 'PESSOAS', 'F2', 9.5, '0 0 0', 'd');
-    p.texto(cT - 6, y, 'TOTAL (KZ)', 'F2', 9.5, '0 0 0', 'd');
+    p.texto(ME + 6, y, t('TIPO'), 'F2', 9.5);
+    p.texto(cI, y, t('INGRESSOS'), 'F2', 9.5, '0 0 0', 'd');
+    p.texto(cP, y, t('PESSOAS'), 'F2', 9.5, '0 0 0', 'd');
+    p.texto(cT - 6, y, t('TOTAL (KZ)'), 'F2', 9.5, '0 0 0', 'd');
     p.linha(ME, y - 5, MD, y - 5, 1.4, AMARELO);
     y -= 22;
   };
@@ -138,7 +141,7 @@ export function gerarPdf(d: DadosRelatorio): Buffer {
   }
   garantir(40);
   p.linha(ME, y + 12, MD, y + 12, 1.4, AMARELO);
-  p.texto(cI - 80, y, 'TOTAL', 'F2', 9.5, '0 0 0', 'd');
+  p.texto(cI - 80, y, t('TOTAL'), 'F2', 9.5, '0 0 0', 'd');
   p.texto(cI, y, String(d.totais.ingressos), 'F2', 9.5, '0 0 0', 'd');
   p.texto(cP, y, String(d.totais.pessoas), 'F2', 9.5, '0 0 0', 'd');
   p.texto(cT - 6, y, kz(d.totais.total), 'F2', 9.5, '0 0 0', 'd');
@@ -153,11 +156,11 @@ export function gerarPdf(d: DadosRelatorio): Buffer {
     p.texto(MD - 6, y, kz(valor), 'F1', 9.5, '0 0 0', 'd');
     y -= 17;
   };
-  pag('REFERÊNCIA', d.pagamentos.referencia);
-  pag('MULTICAIXA EXPRESS', d.pagamentos.multicaixaExpress);
-  pag('OFERTA', d.pagamentos.oferta);
+  pag(t('REFERÊNCIA'), d.pagamentos.referencia);
+  pag(t('MULTICAIXA EXPRESS'), d.pagamentos.multicaixaExpress);
+  pag(t('OFERTA'), d.pagamentos.oferta);
   p.linha(xr, y + 11, MD, y + 11, 1.4, AMARELO);
-  p.texto(xr + 6, y - 3, 'TOTAL EFECTIVO', 'F2', 9.5);
+  p.texto(xr + 6, y - 3, t('TOTAL EFECTIVO'), 'F2', 9.5);
   p.texto(MD - 6, y - 3, kz(d.pagamentos.efectivo), 'F2', 9.5, '0 0 0', 'd');
   p.linha(xr, y - 9, MD, y - 9, 1.4, AMARELO);
 
@@ -165,9 +168,9 @@ export function gerarPdf(d: DadosRelatorio): Buffer {
   const total = paginas.length;
   paginas.forEach((pg, i) => {
     const centro = A4.l / 2;
-    pg.texto(centro, 120, 'GERADO PELA BILLET ANGOLA', 'F3', 9.5, CINZA, 'c');
-    pg.texto(centro, 107, `DATA DO RELATÓRIO ${d.geradoEm.data} | ${d.geradoEm.hora}`, 'F3', 9.5, CINZA, 'c');
-    pg.texto(MD, 70, `PÁG. ${i + 1}/${total}`, 'F3', 9.5, CINZA, 'd');
+    pg.texto(centro, 120, t('GERADO PELA BILLET ANGOLA'), 'F3', 9.5, CINZA, 'c');
+    pg.texto(centro, 107, `${t('DATA DO RELATÓRIO')} ${d.geradoEm.data} | ${d.geradoEm.hora}`, 'F3', 9.5, CINZA, 'c');
+    pg.texto(MD, 70, `${t('PÁG.')} ${i + 1}/${total}`, 'F3', 9.5, CINZA, 'd');
   });
 
   // ---- Montagem do ficheiro PDF ----

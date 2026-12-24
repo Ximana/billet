@@ -66,7 +66,7 @@ export async function decidirEvento(slug: string, decisao: 'PUBLICADO' | 'RECUSA
   invalidarCatalogo(slug);
 
   if (decisao !== 'ARQUIVADO' && !(decisao === 'PUBLICADO' && e.estado === 'ARQUIVADO')) {
-    await enviarEmail(e.dono.email, modelos.eventoDecidido({ nome: e.dono.nome, evento: e.titulo, slug: e.slug, aprovado: decisao === 'PUBLICADO', motivo }));
+    await enviarEmail(e.dono.email, () => modelos.eventoDecidido({ nome: e.dono.nome, evento: e.titulo, slug: e.slug, aprovado: decisao === 'PUBLICADO', motivo }));
   }
 }
 
@@ -98,7 +98,7 @@ export async function marcarReembolsado(pedidoId: string) {
   if (!p) throw naoEncontrado('Pedido não encontrado.');
   const r = await bd.pedido.updateMany({ where: { id: pedidoId, estado: 'REEMBOLSAR' }, data: { estado: 'REEMBOLSADO' } });
   if (r.count === 0) throw conflito('Este pedido não está a aguardar reembolso.');
-  await enviarEmail(p.utilizador.email, modelos.reembolsoConcluido({ nome: p.utilizador.nome, total: p.total }));
+  await enviarEmail(p.utilizador.email, () => modelos.reembolsoConcluido({ nome: p.utilizador.nome, total: p.total }));
 }
 
 // ---------- utilizadores ----------

@@ -70,6 +70,8 @@ model Utilizador {
   sessoesDesde     DateTime  @default(now())
   /// Preenchido quando o utilizador confirma o email. Sem isto não pode comprar nem criar eventos.
   emailVerificadoEm DateTime?
+  /// Idioma preferido (pt-AO, pt-PT ou en), usado nos emails.
+  idioma           String    @default("pt-AO")
   verificacoes     VerificacaoEmail[]
   redefinicoes     RedefinicaoPalavraPasse[]
   eventos          Evento[]

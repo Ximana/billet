@@ -7,8 +7,10 @@ import { useCarrinho } from '@/contextos/CarrinhoContexto';
 import { SeletorQuantidade } from '@/componentes/ui/SeletorQuantidade';
 import type { Evento, ItemCarrinho } from '@/tipos';
 import { formatarKz, formatarPeriodoCurto } from '@/utilitarios/formatar';
+import { useIdioma, useT } from '@/i18n/cliente';
 
 export function CompraIngressos({ evento }: { evento: Evento }) {
+  const idioma = useIdioma(); const tr = useT();
   const router = useRouter();
   const { adicionar, definirCompraDirecta } = useCarrinho();
   const [quantidades, setQuantidades] = useState<Record<string, number>>({});
@@ -20,9 +22,9 @@ export function CompraIngressos({ evento }: { evento: Evento }) {
       .filter((t) => (quantidades[t.id] ?? 0) > 0)
       .map((t) => ({
         eventoId: evento.id, tipoId: t.id, quantidade: quantidades[t.id], titulo: evento.titulo, tipoNome: t.nome,
-        preco: t.preco, periodo: formatarPeriodoCurto(evento.dataInicio, evento.dataFim), local: evento.local,
+        preco: t.preco, periodo: formatarPeriodoCurto(evento.dataInicio, evento.dataFim, idioma), local: evento.local, dataInicio: evento.dataInicio, dataFim: evento.dataFim,
       })),
-    [evento, quantidades],
+    [evento, quantidades, idioma],
   );
   const total = itens.reduce((s, i) => s + i.preco * i.quantidade, 0);
   const semSelecao = itens.length === 0;
@@ -34,48 +36,41 @@ export function CompraIngressos({ evento }: { evento: Evento }) {
 
   return (
     <section className="compra" aria-labelledby="titulo-ingressos">
-      <h2 id="titulo-ingressos">Ingressos</h2>
+      <h2 id="titulo-ingressos">{tr('Ingressos')}</h2>
 
-      {encerrado && <p className="aviso">As vendas deste evento foram encerradas.</p>}
+      {encerrado && <p className="aviso">{tr('As vendas deste evento foram encerradas.')}</p>}
 
       {evento.ingressos.map((t) => (
         <div key={t.id} className="compra__tipo">
-          <p className="compra__preco">{t.nome} | <strong>{formatarKz(t.preco)}</strong></p>
+          <p className="compra__preco">{t.nome} | <strong>{formatarKz(t.preco, idioma)}</strong></p>
           {t.descricao && <p className="compra__descricao">{t.descricao}</p>}
           {t.disponiveis === 0 ? (
-            <p className="compra__esgotado">Esgotado</p>
+            <p className="compra__esgotado">{tr('Esgotado')}</p>
           ) : (
             <SeletorQuantidade
-              rotulo={`ingressos ${t.nome}`}
+              rotulo={tr('ingressos {nome}', { nome: t.nome })}
               valor={quantidades[t.id] ?? 0}
               maximo={Math.min(t.disponiveis, t.limiteCompra)}
               aoAlterar={(v) => alterar(t.id, v)}
             />
           )}
-          {t.disponiveis > 0 && t.disponiveis <= 20 && <small>Restam {t.disponiveis} lugares</small>}
+          {t.disponiveis > 0 && t.disponiveis <= 20 && <small>{tr('Restam {disponiveis} lugares', { disponiveis: t.disponiveis })}</small>}
         </div>
       ))}
 
-      <p className="compra__total">Total de Compra: <strong>{formatarKz(total)}</strong></p>
+      <p className="compra__total">{tr('Total de Compra:')}{' '}<strong>{formatarKz(total, idioma)}</strong></p>
 
       <div className="compra__accoes">
         <button type="button" className="botao botao--verde" disabled={semSelecao || encerrado}
-          onClick={() => { definirCompraDirecta(itens); router.push('/pagamento'); }}>
-          Pagar
-        </button>
+          onClick={() => { definirCompraDirecta(itens); router.push('/pagamento'); }}>{tr('Pagar')}</button>
         <button type="button" className="botao botao--amarelo" disabled={semSelecao || encerrado}
-          onClick={() => { adicionar(itens); setQuantidades({}); setAdicionado(true); }}>
-          Carrinho
-        </button>
+          onClick={() => { adicionar(itens); setQuantidades({}); setAdicionado(true); }}>{tr('Carrinho')}</button>
         <button type="button" className="botao botao--vermelho" disabled={semSelecao}
-          onClick={() => { setQuantidades({}); setAdicionado(false); }}>
-          Descartar
-        </button>
+          onClick={() => { setQuantidades({}); setAdicionado(false); }}>{tr('Descartar')}</button>
       </div>
 
       {adicionado && (
-        <p className="aviso aviso--sucesso" role="status">
-          Ingressos adicionados ao carrinho. <Link href="/carrinho">Ver carrinho</Link>
+        <p className="aviso aviso--sucesso" role="status">{tr('Ingressos adicionados ao carrinho.')}{' '}<Link href="/carrinho">{tr('Ver carrinho')}</Link>
         </p>
       )}
     </section>

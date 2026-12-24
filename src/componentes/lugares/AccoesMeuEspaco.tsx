@@ -5,8 +5,10 @@ import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import type { Espaco } from '@/tipos';
 import { mensagemDeErro, pedirApi } from '@/servicos/api';
+import { useT } from '@/i18n/cliente';
 
 export function AccoesMeuEspaco({ espaco }: { espaco: Espaco }) {
+  const t = useT();
   const router = useRouter();
   const [erro, setErro] = useState('');
   const [aTrabalhar, setATrabalhar] = useState(false);
@@ -24,11 +26,11 @@ export function AccoesMeuEspaco({ espaco }: { espaco: Espaco }) {
   }
   return (
     <div className="compra__accoes">
-      {espaco.estado === 'PUBLICADO' && <Link href={`/lugares/${espaco.id}`} className="botao botao--pequeno botao--verde">Ver no catálogo</Link>}
-      <Link href={`/lugares/meus/${espaco.id}/editar`} className="botao botao--pequeno botao--amarelo">Editar</Link>
+      {espaco.estado === 'PUBLICADO' && <Link href={`/lugares/${espaco.id}`} className="botao botao--pequeno botao--verde">{t('Ver no catálogo')}</Link>}
+      <Link href={`/lugares/meus/${espaco.id}/editar`} className="botao botao--pequeno botao--amarelo">{t('Editar')}</Link>
       {espaco.estado === 'ARQUIVADO'
-        ? <button type="button" className="botao botao--pequeno botao--contorno" disabled={aTrabalhar} onClick={() => alterar('REACTIVAR')}>Reactivar</button>
-        : <button type="button" className="botao botao--pequeno botao--vermelho" disabled={aTrabalhar} onClick={() => alterar('ARQUIVAR')}>Arquivar</button>}
+        ? <button type="button" className="botao botao--pequeno botao--contorno" disabled={aTrabalhar} onClick={() => alterar('REACTIVAR')}>{t('Reactivar')}</button>
+        : <button type="button" className="botao botao--pequeno botao--vermelho" disabled={aTrabalhar} onClick={() => alterar('ARQUIVAR')}>{t('Arquivar')}</button>}
       {erro && <em role="alert">{erro}</em>}
     </div>
   );

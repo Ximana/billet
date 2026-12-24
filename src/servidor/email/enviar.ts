@@ -3,7 +3,9 @@ import { after } from 'next/server';
 import nodemailer, { type Transporter } from 'nodemailer';
 import type { Prisma } from '@prisma/client';
 import { bd } from '../bd';
-import type { Anexo, Mensagem } from './modelos';
+import { montarEm, type Anexo, type Mensagem } from './modelos';
+import { eIdioma, type Idioma } from '@/i18n/config';
+import { idiomaActual } from '@/i18n/servidor';
 
 const MAX_TENTATIVAS = 5;
 let transporte: Transporter | null = null;
@@ -22,8 +24,14 @@ function obterTransporte(): Transporter {
 }
 
 /** Guarda o email na fila e tenta enviá-lo depois de a resposta ao utilizador ter sido enviada. Nunca lança. */
-export async function enviarEmail(para: string, mensagem: Mensagem): Promise<void> {
+export async function enviarEmail(para: string, criar: Mensagem | ((idioma: Idioma) => Mensagem)): Promise<void> {
   try {
+    let mensagem: Mensagem;
+    if (typeof criar === 'function') {
+      // Idioma da conta do destinatário; sem conta, o de quem originou o pedido.
+      const conta = await bd.utilizador.findUnique({ where: { email: para.toLowerCase() }, select: { idioma: true } });
+      mensagem = montarEm(eIdioma(conta?.idioma) ? conta.idioma : await idiomaActual(), criar);
+    } else mensagem = criar;
     const registo = await bd.email.create({
       data: {
         para, assunto: mensagem.assunto, html: mensagem.html, texto: mensagem.texto,

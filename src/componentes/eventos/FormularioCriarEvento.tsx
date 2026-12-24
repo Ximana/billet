@@ -9,6 +9,7 @@ import { comprimirImagem } from '@/utilitarios/comprimirImagem';
 import { emailValido, ibanValido, telemovelValido } from '@/utilitarios/validacao';
 import { useSessao } from '@/contextos/SessaoContexto';
 import { ErroApi, mensagemDeErro, pedirApi } from '@/servicos/api';
+import { useT } from '@/i18n/cliente';
 
 interface LinhaIngresso { nome: string; descricao: string; lugares: string; preco: string; limite: string }
 interface LinhaSessao { data: string; horaInicio: string; horaFim: string; local: string; categoria: string; formato: string }
@@ -25,6 +26,7 @@ const INGRESSOS_INICIAIS: LinhaIngresso[] = [novoIngresso('Normal'), novoIngress
 const SESSOES_INICIAIS: LinhaSessao[] = [{ data: '', horaInicio: '', horaFim: '', local: '', categoria: '', formato: '' }];
 
 export function FormularioCriarEvento({ categorias }: { categorias: Categoria[] }) {
+  const t = useT();
   const { utilizador } = useSessao();
   const [campos, setCampos] = useState(INICIAL);
   const [ingressos, setIngressos] = useState<LinhaIngresso[]>(INGRESSOS_INICIAIS);
@@ -75,21 +77,21 @@ export function FormularioCriarEvento({ categorias }: { categorias: Categoria[] 
 
   function validar() {
     const e: Record<string, string> = {};
-    if (!campos.organizador.trim()) e.organizador = 'Indique o organizador.';
-    if (!campos.nome.trim()) e.nome = 'Indique o nome do evento.';
+    if (!campos.organizador.trim()) e.organizador = t('Indique o organizador.');
+    if (!campos.nome.trim()) e.nome = t('Indique o nome do evento.');
     const sessaoIncompleta = sessoes.some((x) => !x.data || !x.horaInicio || !x.horaFim || !x.local.trim());
-    if (sessaoIncompleta) e.sessoes = 'Preencha a data, o horário e o local de todas as sessões.';
-    else if (sessoes.some((x) => !x.categoria || !x.formato)) e.sessoes = 'Escolha a categoria e o formato de todas as sessões.';
-    else if (sessoes.some((x) => x.horaFim <= x.horaInicio)) e.sessoes = 'Em cada sessão, a hora de fim tem de ser depois da hora de início.';
-    else if (new Set(sessoes.map((x) => `${x.data}|${x.horaInicio}|${x.local.trim().toLowerCase()}`)).size !== sessoes.length) e.sessoes = 'Há sessões repetidas (mesmo dia, hora e local).';
-    if (!telemovelValido(campos.contacto)) e.contacto = 'Contacto inválido (9 dígitos, começa por 9).';
-    if (!emailValido(campos.email)) e.email = 'Email inválido.';
-    if (!ibanValido(campos.iban)) e.iban = 'IBAN inválido (AO06 seguido de 21 dígitos).';
-    if (!campos.descricao.trim()) e.descricao = 'Descreva o evento.';
-    if (!principal) e.imagem = 'Adicione a imagem principal.';
+    if (sessaoIncompleta) e.sessoes = t('Preencha a data, o horário e o local de todas as sessões.');
+    else if (sessoes.some((x) => !x.categoria || !x.formato)) e.sessoes = t('Escolha a categoria e o formato de todas as sessões.');
+    else if (sessoes.some((x) => x.horaFim <= x.horaInicio)) e.sessoes = t('Em cada sessão, a hora de fim tem de ser depois da hora de início.');
+    else if (new Set(sessoes.map((x) => `${x.data}|${x.horaInicio}|${x.local.trim().toLowerCase()}`)).size !== sessoes.length) e.sessoes = t('Há sessões repetidas (mesmo dia, hora e local).');
+    if (!telemovelValido(campos.contacto)) e.contacto = t('Contacto inválido (9 dígitos, começa por 9).');
+    if (!emailValido(campos.email)) e.email = t('Email inválido.');
+    if (!ibanValido(campos.iban)) e.iban = t('IBAN inválido (AO06 seguido de 21 dígitos).');
+    if (!campos.descricao.trim()) e.descricao = t('Descreva o evento.');
+    if (!principal) e.imagem = t('Adicione a imagem principal.');
     const validos = ingressos.filter((i) => i.nome.trim() && Number(i.lugares) > 0 && Number(i.preco) >= 0 && i.preco !== '' && Number(i.limite) >= 1);
-    if (validos.length === 0 || validos.length !== ingressos.length) e.ingressos = 'Preencha nome, lugares e preço de todos os tipos de ingresso.';
-    else if (new Set(ingressos.map((i) => i.nome.trim().toLowerCase())).size !== ingressos.length) e.ingressos = 'Os tipos de ingresso devem ter nomes diferentes.';
+    if (validos.length === 0 || validos.length !== ingressos.length) e.ingressos = t('Preencha nome, lugares e preço de todos os tipos de ingresso.');
+    else if (new Set(ingressos.map((i) => i.nome.trim().toLowerCase())).size !== ingressos.length) e.ingressos = t('Os tipos de ingresso devem ter nomes diferentes.');
     setErros(e);
     return Object.keys(e).length === 0;
   }
@@ -125,7 +127,7 @@ export function FormularioCriarEvento({ categorias }: { categorias: Categoria[] 
   }
 
   function descartar() {
-    if (!window.confirm('Descartar este evento? Os dados preenchidos serão perdidos.')) return;
+    if (!window.confirm(t('Descartar este evento? Os dados preenchidos serão perdidos.'))) return;
     setCampos({ ...INICIAL, email: utilizador?.email ?? '', contacto: utilizador?.contacto ?? '' });
     setIngressos(INGRESSOS_INICIAIS);
     setSessoes(SESSOES_INICIAIS);
@@ -137,11 +139,11 @@ export function FormularioCriarEvento({ categorias }: { categorias: Categoria[] 
   if (submetido) {
     return (
       <div className="confirmacao">
-        <h2>Evento submetido</h2>
-        <p>O evento «{campos.nome}» foi enviado para aprovação. Receberá um email em {campos.email} assim que for publicado.</p>
+        <h2>{t('Evento submetido')}</h2>
+        <p>{t('O evento «{nome}» foi enviado para aprovação. Receberá um email em {email} assim que for publicado.', { nome: campos.nome, email: campos.email })}</p>
         <div className="compra__accoes">
-          <Link href="/vender/gerir" className="botao botao--amarelo">Gerir eventos</Link>
-          <button type="button" className="botao botao--verde" onClick={() => { setSubmetido(false); descartarSemPergunta(); }}>Criar outro evento</button>
+          <Link href="/vender/gerir" className="botao botao--amarelo">{t('Gerir eventos')}</Link>
+          <button type="button" className="botao botao--verde" onClick={() => { setSubmetido(false); descartarSemPergunta(); }}>{t('Criar outro evento')}</button>
         </div>
       </div>
     );
@@ -162,74 +164,74 @@ export function FormularioCriarEvento({ categorias }: { categorias: Categoria[] 
   return (
     <form className="formulario-evento" onSubmit={aoSubmeter} noValidate>
       <div className="formulario-evento__coluna">
-        {Campo({ nome: 'organizador', rotulo: 'Organizador' })}
-        {Campo({ nome: 'nome', rotulo: 'Nome do evento' })}
+        {Campo({ nome: 'organizador', rotulo: t('Organizador') })}
+        {Campo({ nome: 'nome', rotulo: t('Nome do evento') })}
         <fieldset className="sessoes-form">
-          <legend>Sessões</legend>
-          <p className="sessoes-form__ajuda">Um evento pode ter vários dias, cada um com horário, local, categoria e formato próprios (por exemplo, três dias presenciais e um online): adicione uma sessão por dia.</p>
+          <legend>{t('Sessões')}</legend>
+          <p className="sessoes-form__ajuda">{t('Um evento pode ter vários dias, cada um com horário, local, categoria e formato próprios (por exemplo, três dias presenciais e um online): adicione uma sessão por dia.')}</p>
           {sessoes.map((x, i) => (
             <div className="sessao" key={i}>
-              <span className="sessao__numero">{sessoes.length > 1 ? `Sessão ${i + 1}` : 'Sessão'}</span>
-              <label className="pilula sessao__data"><input aria-label={`Data da sessão ${i + 1}`} type="date" value={x.data} onChange={(e) => definirSessao(i, 'data', e.target.value)} /></label>
-              <label className="pilula"><span>Das</span><input aria-label={`Hora de início da sessão ${i + 1}`} type="time" value={x.horaInicio} onChange={(e) => definirSessao(i, 'horaInicio', e.target.value)} /></label>
-              <label className="pilula"><span>às</span><input aria-label={`Hora de fim da sessão ${i + 1}`} type="time" value={x.horaFim} onChange={(e) => definirSessao(i, 'horaFim', e.target.value)} /></label>
-              <label className="pilula sessao__local"><input aria-label={`Local da sessão ${i + 1}`} placeholder={PISTA_LOCAL[x.formato] ?? 'Local'} value={x.local} onChange={(e) => definirSessao(i, 'local', e.target.value)} /></label>
+              <span className="sessao__numero">{sessoes.length > 1 ? t('Sessão {n}', { n: i + 1 }) : t('Sessão')}</span>
+              <label className="pilula sessao__data"><input aria-label={t('Data da sessão {n}', { n: i + 1 })} type="date" value={x.data} onChange={(e) => definirSessao(i, 'data', e.target.value)} /></label>
+              <label className="pilula"><span>{t('Das')}</span><input aria-label={t('Hora de início da sessão {n}', { n: i + 1 })} type="time" value={x.horaInicio} onChange={(e) => definirSessao(i, 'horaInicio', e.target.value)} /></label>
+              <label className="pilula"><span>{t('às')}</span><input aria-label={t('Hora de fim da sessão {n}', { n: i + 1 })} type="time" value={x.horaFim} onChange={(e) => definirSessao(i, 'horaFim', e.target.value)} /></label>
+              <label className="pilula sessao__local"><input aria-label={t('Local da sessão {n}', { n: i + 1 })} placeholder={t(PISTA_LOCAL[x.formato] ?? 'Local')} value={x.local} onChange={(e) => definirSessao(i, 'local', e.target.value)} /></label>
               <label className="pilula sessao__categoria">
-                <select aria-label={`Categoria da sessão ${i + 1}`} value={x.categoria} onChange={(e) => definirSessao(i, 'categoria', e.target.value)}>
-                  <option value="">Categoria</option>
-                  {categorias.map((c) => <option key={c.slug} value={c.slug}>{c.nome}</option>)}
+                <select aria-label={t('Categoria da sessão {n}', { n: i + 1 })} value={x.categoria} onChange={(e) => definirSessao(i, 'categoria', e.target.value)}>
+                  <option value="">{t('Categoria')}</option>
+                  {categorias.map((c) => <option key={c.slug} value={c.slug}>{t(c.nome)}</option>)}
                 </select>
               </label>
               <label className="pilula sessao__formato">
-                <select aria-label={`Formato da sessão ${i + 1}`} value={x.formato} onChange={(e) => definirSessao(i, 'formato', e.target.value)}>
-                  <option value="">Formato</option>
-                  {FORMATOS.map((f) => <option key={f}>{f}</option>)}
+                <select aria-label={t('Formato da sessão {n}', { n: i + 1 })} value={x.formato} onChange={(e) => definirSessao(i, 'formato', e.target.value)}>
+                  <option value="">{t('Formato')}</option>
+                  {FORMATOS.map((f) => <option key={f} value={f}>{t(f)}</option>)}
                 </select>
               </label>
               <span className="sessao__accoes">
-                <button type="button" onClick={() => duplicarSessao(i)} disabled={sessoes.length >= MAX_SESSOES} aria-label={`Duplicar a sessão ${i + 1} para o dia seguinte`} title="Duplicar para o dia seguinte">⧉</button>
-                {sessoes.length > 1 && <button type="button" onClick={() => setSessoes((l) => l.filter((_, k) => k !== i))} aria-label={`Remover a sessão ${i + 1}`}>×</button>}
+                <button type="button" onClick={() => duplicarSessao(i)} disabled={sessoes.length >= MAX_SESSOES} aria-label={t('Duplicar a sessão {n} para o dia seguinte', { n: i + 1 })} title={t('Duplicar para o dia seguinte')}>⧉</button>
+                {sessoes.length > 1 && <button type="button" onClick={() => setSessoes((l) => l.filter((_, k) => k !== i))} aria-label={t('Remover a sessão {n}', { n: i + 1 })}>×</button>}
               </span>
             </div>
           ))}
-          <button type="button" className="ingresso-copiar" onClick={adicionarSessao} disabled={sessoes.length >= MAX_SESSOES}>+ Adicionar sessão</button>
+          <button type="button" className="ingresso-copiar" onClick={adicionarSessao} disabled={sessoes.length >= MAX_SESSOES}>{t('+ Adicionar sessão')}</button>
           {erroDe('sessoes') && <em role="alert">{erroDe('sessoes')}</em>}
         </fieldset>
 
         <fieldset className="ingressos-form">
-          <legend>Tipos de ingresso</legend>
-          <p className="sessoes-form__ajuda">Crie os tipos que o seu evento precisa (zonas, bancadas, camarotes…). Escolha um nome sugerido ou escreva o seu.</p>
-          <div className="ingressos-form__sugestoes" role="group" aria-label="Sugestões de tipos de ingresso">
+          <legend>{t('Tipos de ingresso')}</legend>
+          <p className="sessoes-form__ajuda">{t('Crie os tipos que o seu evento precisa (zonas, bancadas, camarotes…). Escolha um nome sugerido ou escreva o seu.')}</p>
+          <div className="ingressos-form__sugestoes" role="group" aria-label={t('Sugestões de tipos de ingresso')}>
             {PREDEFINIDOS.map((n) => (
-              <button key={n} type="button" onClick={() => adicionarTipo(n)} disabled={ingressos.length >= MAX_TIPOS || ingressos.some((i) => i.nome.trim().toLowerCase() === n.toLowerCase())}>+ {n}</button>
+              <button key={n} type="button" onClick={() => adicionarTipo(t(n))} disabled={ingressos.length >= MAX_TIPOS || ingressos.some((i) => i.nome.trim().toLowerCase() === t(n).toLowerCase())}>+ {t(n)}</button>
             ))}
-            <button type="button" onClick={() => adicionarTipo('')} disabled={ingressos.length >= MAX_TIPOS}>+ Outro</button>
+            <button type="button" onClick={() => adicionarTipo('')} disabled={ingressos.length >= MAX_TIPOS}>{t('+ Outro')}</button>
           </div>
           {ingressos.map((i, k) => (
             <div className="ingresso-tipo" key={k}>
               <label className="pilula ingresso-tipo__nome">
-                <input aria-label="Nome do ingresso" placeholder="Nome (ex.: Camarote A)" maxLength={40} value={i.nome} onChange={(e) => definirIngresso(k, 'nome', e.target.value)} />
+                <input aria-label={t('Nome do ingresso')} placeholder={t('Nome (ex.: Camarote A)')} maxLength={40} value={i.nome} onChange={(e) => definirIngresso(k, 'nome', e.target.value)} />
               </label>
               <label className="pilula">
-                <input aria-label="Lugares" type="number" min={1} placeholder="0" value={i.lugares} onChange={(e) => definirIngresso(k, 'lugares', e.target.value)} />
-                <span>Lugares</span>
+                <input aria-label={t('Lugares')} type="number" min={1} placeholder="0" value={i.lugares} onChange={(e) => definirIngresso(k, 'lugares', e.target.value)} />
+                <span>{t('Lugares')}</span>
               </label>
               <label className="pilula">
-                <input aria-label="Preço em kwanzas" type="number" min={0} placeholder="0" value={i.preco} onChange={(e) => definirIngresso(k, 'preco', e.target.value)} />
+                <input aria-label={t('Preço em kwanzas')} type="number" min={0} placeholder="0" value={i.preco} onChange={(e) => definirIngresso(k, 'preco', e.target.value)} />
                 <span>Kz</span>
               </label>
               <label className="pilula">
-                <input aria-label="Máximo por compra" type="number" min={1} max={50} value={i.limite} onChange={(e) => definirIngresso(k, 'limite', e.target.value)} />
-                <span>Máx./compra</span>
+                <input aria-label={t('Máximo por compra')} type="number" min={1} max={50} value={i.limite} onChange={(e) => definirIngresso(k, 'limite', e.target.value)} />
+                <span>{t('Máx./compra')}</span>
               </label>
               <label className="pilula ingresso-tipo__descricao">
-                <input aria-label="Descrição do ingresso (opcional)" placeholder="Descrição (opcional): zona, o que inclui…" maxLength={160} value={i.descricao} onChange={(e) => definirIngresso(k, 'descricao', e.target.value)} />
+                <input aria-label={t('Descrição do ingresso (opcional)')} placeholder={t('Descrição (opcional): zona, o que inclui…')} maxLength={160} value={i.descricao} onChange={(e) => definirIngresso(k, 'descricao', e.target.value)} />
               </label>
-              {ingressos.length > 1 && <button type="button" className="ingresso-tipo__remover" onClick={() => setIngressos((l) => l.filter((_, x) => x !== k))} aria-label={`Remover tipo de ingresso ${i.nome}`}>×</button>}
+              {ingressos.length > 1 && <button type="button" className="ingresso-tipo__remover" onClick={() => setIngressos((l) => l.filter((_, x) => x !== k))} aria-label={t('Remover tipo de ingresso {nome}', { nome: i.nome })}>×</button>}
             </div>
           ))}
           <button type="button" className="ingresso-copiar" disabled={ingressos.length >= MAX_TIPOS}
-            onClick={() => setIngressos((l) => { const u = l[l.length - 1]; return [...l, { ...u, nome: u.nome ? `${u.nome} (cópia)` : '' }]; })}>Duplicar último tipo</button>
+            onClick={() => setIngressos((l) => { const u = l[l.length - 1]; return [...l, { ...u, nome: u.nome ? t('{nome} (cópia)', { nome: u.nome }) : '' }]; })}>{t('Duplicar último tipo')}</button>
           {erros.ingressos && <em role="alert">{erros.ingressos}</em>}
         </fieldset>
       </div>
@@ -237,41 +239,41 @@ export function FormularioCriarEvento({ categorias }: { categorias: Categoria[] 
       <div className="formulario-evento__coluna">
         <div className="carregar">
           <label className="carregar__item carregar__item--principal">
-            <span>Imagem Principal</span>
+            <span>{t('Imagem Principal')}</span>
             <IconeDescarregar />
             <input type="file" accept="image/*" hidden onChange={(e) => setPrincipal(e.target.files?.[0] ?? null)} />
           </label>
           <label className="carregar__item carregar__item--galeria">
-            <span>Galeria do evento</span>
-            <small>Adicionar no máximo 5 fotos e 2 vídeos</small>
+            <span>{t('Galeria do evento')}</span>
+            <small>{t('Adicionar no máximo 5 fotos e 2 vídeos')}</small>
             <input type="file" accept="image/*,video/*" multiple hidden onChange={(e) => escolherGaleria(e.target.files)} />
           </label>
         </div>
         {erros.imagem && <em role="alert">{erros.imagem}</em>}
         {previa && (
           // eslint-disable-next-line @next/next/no-img-element
-          <img className="carregar__previa" src={previa} alt="Pré-visualização da imagem principal" />
+          <img className="carregar__previa" src={previa} alt={t('Pré-visualização da imagem principal')} />
         )}
-        {galeria.length > 0 && <p className="carregar__contagem">{galeria.length} ficheiro(s) na galeria</p>}
+        {galeria.length > 0 && <p className="carregar__contagem">{t('{length} ficheiro(s) na galeria', { length: galeria.length })}</p>}
 
-        {Campo({ nome: 'palavrasChave', rotulo: 'Palavras-chave' })}
+        {Campo({ nome: 'palavrasChave', rotulo: t('Palavras-chave') })}
         <div className="linha">
-          {Campo({ nome: 'contacto', rotulo: 'Contacto', tipo: 'tel', inputMode: 'tel' })}
-          {Campo({ nome: 'email', rotulo: 'Email', tipo: 'email', inputMode: 'email' })}
+          {Campo({ nome: 'contacto', rotulo: t('Contacto'), tipo: 'tel', inputMode: 'tel' })}
+          {Campo({ nome: 'email', rotulo: t('Email'), tipo: 'email', inputMode: 'email' })}
         </div>
         <div className="linha linha--4-5">
           <label className="campo">
-            <span>Descrição do evento</span>
-            <textarea rows={1} placeholder="Descrição do evento" value={campos.descricao} onChange={definir('descricao')} aria-invalid={!!erros.descricao} />
+            <span>{t('Descrição do evento')}</span>
+            <textarea rows={1} placeholder={t('Descrição do evento')} value={campos.descricao} onChange={definir('descricao')} aria-invalid={!!erros.descricao} />
             {erros.descricao && <em role="alert">{erros.descricao}</em>}
           </label>
-          {Campo({ nome: 'iban', rotulo: 'Coordenadas Bancárias' })}
+          {Campo({ nome: 'iban', rotulo: t('Coordenadas Bancárias') })}
         </div>
 
         {erroGeral && <em role="alert">{erroGeral}</em>}
         <div className="compra__accoes">
-          <button type="submit" className="botao botao--verde" disabled={aEnviar}>{aEnviar ? 'A submeter…' : 'Submeter'}</button>
-          <button type="button" className="botao botao--vermelho" onClick={descartar}>Descartar</button>
+          <button type="submit" className="botao botao--verde" disabled={aEnviar}>{aEnviar ? t('A submeter…') : t('Submeter')}</button>
+          <button type="button" className="botao botao--vermelho" onClick={descartar}>{t('Descartar')}</button>
         </div>
       </div>
     </form>

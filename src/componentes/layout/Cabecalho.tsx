@@ -5,6 +5,9 @@ import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { useCarrinho } from '@/contextos/CarrinhoContexto';
 import { useSessao } from '@/contextos/SessaoContexto';
+import { useT } from '@/i18n/cliente';
+import { IDIOMAS } from '@/i18n/config';
+import { SeletorIdioma } from './SeletorIdioma';
 import { IconeCarrinho, IconeFechar, IconeMenu, IconeUtilizador } from '@/componentes/ui/Icones';
 import { Logo } from '@/componentes/ui/Logo';
 
@@ -21,7 +24,9 @@ const LIGACOES = [
 const LARGURA_MOBILE = 860;
 
 export function Cabecalho() {
-  const caminho = usePathname();
+  // No servidor o caminho traz o prefixo interno do idioma (ver middleware); no navegador não.
+  const caminho = usePathname().replace(new RegExp(`^/(${IDIOMAS.join('|')})(?=/|$)`), '') || '/';
+  const t = useT();
   const router = useRouter();
   const { quantidadeTotal, carregado } = useCarrinho();
   const { utilizador, pronta, sair } = useSessao();
@@ -78,16 +83,16 @@ export function Cabecalho() {
   return (
     <header className="cabecalho">
       <div className="cabecalho__interior">
-        <Link href="/" className="logo" aria-label="Billet, página inicial">
+        <Link href="/" className="logo" aria-label={t('Billet, página inicial')}>
           <Logo prioridade />
         </Link>
 
         <div className={`cabecalho__fundo${menuAberto ? ' cabecalho__fundo--visivel' : ''}`} onClick={() => setMenuAberto(false)} aria-hidden="true" />
 
-        <nav id="menu-principal" className={`cabecalho__nav${menuAberto ? ' cabecalho__nav--aberto' : ''}`} aria-label="Principal">
+        <nav id="menu-principal" className={`cabecalho__nav${menuAberto ? ' cabecalho__nav--aberto' : ''}`} aria-label={t('Principal')}>
           <div className="cabecalho__nav-topo">
             <span className="logo"><Logo /></span>
-            <button type="button" className="cabecalho__fechar" aria-label="Fechar menu" onClick={() => setMenuAberto(false)}>
+            <button type="button" className="cabecalho__fechar" aria-label={t('Fechar menu')} onClick={() => setMenuAberto(false)}>
               <IconeFechar />
             </button>
           </div>
@@ -100,12 +105,14 @@ export function Cabecalho() {
               aria-current={l.activa(caminho) ? 'page' : undefined}
               onClick={() => setMenuAberto(false)}
             >
-              {l.rotulo}
+              {t(l.rotulo)}
             </Link>
           ))}
         </nav>
 
         <div className="cabecalho__conta">
+          <SeletorIdioma />
+
           {!pronta ? (
             <span className="conta-placeholder" aria-hidden="true" />
           ) : utilizador ? (
@@ -116,7 +123,7 @@ export function Cabecalho() {
                 className="conta-menu__botao"
                 aria-haspopup="menu"
                 aria-expanded={contaAberta}
-                aria-label={`Conta de ${utilizador.nome}`}
+                aria-label={t('Conta de {nome}', { nome: utilizador.nome })}
                 onClick={() => setContaAberta((a) => !a)}
               >
                 <IconeUtilizador />
@@ -125,12 +132,12 @@ export function Cabecalho() {
               {contaAberta && (
                 // Qualquer clique num item (ligação ou botão) fecha o menu.
                 <div className="conta-menu__lista" role="menu" onClick={() => setContaAberta(false)}>
-                  <Link href="/meus-ingressos" role="menuitem">Meus ingressos</Link>
-                  <Link href="/favoritos" role="menuitem">Favoritos</Link>
-                  <Link href="/vender/gerir" role="menuitem">Gerir eventos</Link>
-                  <Link href="/lugares/meus" role="menuitem">Os meus espaços</Link>
-                  {utilizador.papel === 'ADMIN' && <Link href="/administracao" role="menuitem">Administração</Link>}
-                  <button type="button" role="menuitem" onClick={async () => { await sair(); router.push('/'); router.refresh(); }}>Sair</button>
+                  <Link href="/meus-ingressos" role="menuitem">{t('Meus ingressos')}</Link>
+                  <Link href="/favoritos" role="menuitem">{t('Favoritos')}</Link>
+                  <Link href="/vender/gerir" role="menuitem">{t('Gerir eventos')}</Link>
+                  <Link href="/lugares/meus" role="menuitem">{t('Os meus espaços')}</Link>
+                  {utilizador.papel === 'ADMIN' && <Link href="/administracao" role="menuitem">{t('Administração')}</Link>}
+                  <button type="button" role="menuitem" onClick={async () => { await sair(); router.push('/'); router.refresh(); }}>{t('Sair')}</button>
                 </div>
               )}
             </div>
@@ -138,17 +145,17 @@ export function Cabecalho() {
             <>
               <span className="conta-entrar">
                 <IconeUtilizador />
-                <span><Link href="/entrar">Entrar</Link> | <Link href="/registar">Registar</Link></span>
+                <span><Link href="/entrar">{t('Entrar')}</Link> | <Link href="/registar">{t('Registar')}</Link></span>
               </span>
-              <Link href="/entrar" className="conta-icone" aria-label="Entrar ou registar">
+              <Link href="/entrar" className="conta-icone" aria-label={t('Entrar ou registar')}>
                 <IconeUtilizador />
               </Link>
             </>
           )}
 
-          <Link href="/carrinho" className="botao botao--amarelo cabecalho__carrinho" aria-label={`Meu carrinho, ${itensCarrinho} ${itensCarrinho === 1 ? 'item' : 'itens'}`}>
+          <Link href="/carrinho" className="botao botao--amarelo cabecalho__carrinho" aria-label={t(itensCarrinho === 1 ? 'Meu carrinho, {n} item' : 'Meu carrinho, {n} itens', { n: itensCarrinho })}>
             <IconeCarrinho />
-            <span className="cabecalho__carrinho-texto">Meu Carrinho ({itensCarrinho})</span>
+            <span className="cabecalho__carrinho-texto">{t('Meu Carrinho ({n})', { n: itensCarrinho })}</span>
             {itensCarrinho > 0 && <span className="cabecalho__balao" aria-hidden="true">{itensCarrinho > 99 ? '99+' : itensCarrinho}</span>}
           </Link>
         </div>
@@ -158,7 +165,7 @@ export function Cabecalho() {
           className="cabecalho__menu"
           aria-expanded={menuAberto}
           aria-controls="menu-principal"
-          aria-label="Abrir menu"
+          aria-label={t('Abrir menu')}
           onClick={() => setMenuAberto(true)}
         >
           <IconeMenu />

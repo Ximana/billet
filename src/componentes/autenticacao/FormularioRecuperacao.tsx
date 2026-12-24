@@ -4,10 +4,12 @@ import Link from 'next/link';
 import { useState, type FormEvent } from 'react';
 import { ErroApi, mensagemDeErro, pedirApi } from '@/servicos/api';
 import { emailValido } from '@/utilitarios/validacao';
+import { useT } from '@/i18n/cliente';
 
 type Props = { modo: 'pedir' } | { modo: 'redefinir'; token: string };
 
 export function FormularioRecuperacao(props: Props) {
+  const t = useT();
   const [erros, setErros] = useState<Record<string, string>>({});
   const [erroGeral, setErroGeral] = useState('');
   const [concluido, setConcluido] = useState(false);
@@ -20,9 +22,9 @@ export function FormularioRecuperacao(props: Props) {
     const novos: Record<string, string> = {};
     const email = String(d.get('email') ?? '').trim();
     const palavraPasse = String(d.get('palavraPasse') ?? '');
-    if (!redefinir && !emailValido(email)) novos.email = 'Email inválido.';
-    if (redefinir && palavraPasse.length < 8) novos.palavraPasse = 'A palavra-passe deve ter pelo menos 8 caracteres.';
-    if (redefinir && palavraPasse !== String(d.get('confirmacao') ?? '')) novos.confirmacao = 'As palavras-passe não coincidem.';
+    if (!redefinir && !emailValido(email)) novos.email = t('Email inválido.');
+    if (redefinir && palavraPasse.length < 8) novos.palavraPasse = t('A palavra-passe deve ter pelo menos 8 caracteres.');
+    if (redefinir && palavraPasse !== String(d.get('confirmacao') ?? '')) novos.confirmacao = t('As palavras-passe não coincidem.');
     setErros(novos);
     setErroGeral('');
     if (Object.keys(novos).length) return;
@@ -46,13 +48,13 @@ export function FormularioRecuperacao(props: Props) {
   if (concluido) {
     return (
       <div className="autenticacao">
-        <h1>{redefinir ? 'Palavra-passe alterada' : 'Verifique o seu email'}</h1>
+        <h1>{redefinir ? t('Palavra-passe alterada') : t('Verifique o seu email')}</h1>
         <p>
           {redefinir
-            ? 'Já pode entrar com a nova palavra-passe. As sessões abertas noutros dispositivos foram terminadas.'
-            : 'Se existir uma conta com esse email, enviámos-lhe uma ligação para escolher uma nova palavra-passe. A ligação é válida durante 1 hora.'}
+            ? t('Já pode entrar com a nova palavra-passe. As sessões abertas noutros dispositivos foram terminadas.')
+            : t('Se existir uma conta com esse email, enviámos-lhe uma ligação para escolher uma nova palavra-passe. A ligação é válida durante 1 hora.')}
         </p>
-        {redefinir && <Link href="/entrar" className="botao botao--amarelo">Entrar</Link>}
+        {redefinir && <Link href="/entrar" className="botao botao--amarelo">{t('Entrar')}</Link>}
       </div>
     );
   }
@@ -67,15 +69,15 @@ export function FormularioRecuperacao(props: Props) {
 
   return (
     <form className="autenticacao" onSubmit={aoSubmeter} noValidate>
-      <h1>{redefinir ? 'Nova palavra-passe' : 'Recuperar palavra-passe'}</h1>
-      {!redefinir && <p>Indique o email da sua conta e enviamos-lhe uma ligação para a redefinir.</p>}
-      {redefinir ? (<>{campo('palavraPasse', 'Nova palavra-passe', 'password', 'new-password')}{campo('confirmacao', 'Confirmar palavra-passe', 'password', 'new-password')}</>) : campo('email', 'Email', 'email', 'email')}
+      <h1>{redefinir ? t('Nova palavra-passe') : t('Recuperar palavra-passe')}</h1>
+      {!redefinir && <p>{t('Indique o email da sua conta e enviamos-lhe uma ligação para a redefinir.')}</p>}
+      {redefinir ? (<>{campo('palavraPasse', t('Nova palavra-passe'), 'password', 'new-password')}{campo('confirmacao', t('Confirmar palavra-passe'), 'password', 'new-password')}</>) : campo('email', 'Email', 'email', 'email')}
       {erroGeral && !Object.keys(erros).length && <em role="alert">{erroGeral}</em>}
       {erros.token && <em role="alert">{erros.token}</em>}
       <button type="submit" className="botao botao--verde botao--largo" disabled={aEnviar}>
-        {aEnviar ? 'A enviar…' : redefinir ? 'Guardar' : 'Enviar ligação'}
+        {aEnviar ? t('A enviar…') : redefinir ? t('Guardar') : t('Enviar ligação')}
       </button>
-      <p className="autenticacao__troca"><Link href="/entrar">Voltar a entrar</Link></p>
+      <p className="autenticacao__troca"><Link href="/entrar">{t('Voltar a entrar')}</Link></p>
     </form>
   );
 }

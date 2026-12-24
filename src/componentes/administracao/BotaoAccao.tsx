@@ -3,6 +3,7 @@
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { mensagemDeErro, pedirApi } from '@/servicos/api';
+import { useT } from '@/i18n/cliente';
 
 interface Props {
   url: string;
@@ -16,6 +17,7 @@ interface Props {
 
 /** Botão que chama a API e actualiza a página. Mostra o erro por baixo, se existir. */
 export function BotaoAccao({ url, rotulo, metodo = 'POST', corpo, classe = 'botao--verde', confirmacao }: Props) {
+  const t = useT();
   const router = useRouter();
   const [aTrabalhar, setATrabalhar] = useState(false);
   const [erro, setErro] = useState('');
@@ -37,7 +39,7 @@ export function BotaoAccao({ url, rotulo, metodo = 'POST', corpo, classe = 'bota
   return (
     <span className="accao">
       <button type="button" className={`botao botao--pequeno ${classe}`} onClick={executar} disabled={aTrabalhar}>
-        {aTrabalhar ? 'A processar…' : rotulo}
+        {aTrabalhar ? t('A processar…') : rotulo}
       </button>
       {erro && <em role="alert">{erro}</em>}
     </span>

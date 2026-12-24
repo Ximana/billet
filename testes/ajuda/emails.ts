@@ -1,10 +1,11 @@
 import { expect, vi } from 'vitest';
 import { enviarEmail } from '@/servidor/email';
+import type { Mensagem } from '@/servidor/email/modelos';
 
-type Chamada = { para: string; mensagem: Parameters<typeof enviarEmail>[1] };
+type Chamada = { para: string; mensagem: Mensagem };
 
 export const emailsEnviados = (): Chamada[] =>
-  vi.mocked(enviarEmail).mock.calls.map(([para, mensagem]) => ({ para, mensagem }));
+  vi.mocked(enviarEmail).mock.calls.map(([para, m]) => ({ para, mensagem: typeof m === 'function' ? m('pt-AO') : m }));
 
 export const ultimoEmail = (): Chamada | undefined => emailsEnviados().at(-1);
 

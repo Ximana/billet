@@ -138,7 +138,7 @@ export async function contactarEspaco(
     `Contacto: ${utilizador.email}${utilizador.contacto ? ` · ${utilizador.contacto}` : ''}.`,
     'Responda directamente a esta pessoa. A Billet não participa na negociação.',
   ];
-  await enviarEmail(e.email, modelos.aviso({ nome: 'Proprietário', assunto: `Pedido de informação: ${e.nome}`, titulo: 'Recebeu um pedido de informação', linhas }));
+  await enviarEmail(e.email, () => modelos.aviso({ nome: 'Proprietário', assunto: `Pedido de informação: ${e.nome}`, titulo: 'Recebeu um pedido de informação', linhas }));
 }
 
 // ---------- administração ----------
@@ -159,7 +159,7 @@ export async function decidirEspaco(id: string, decisao: 'PUBLICADO' | 'RECUSADO
   });
   if (r.count === 0) throw conflito('Não foi possível decidir este espaço.');
   const ok = decisao === 'PUBLICADO';
-  await enviarEmail(e.dono.email, modelos.aviso({
+  await enviarEmail(e.dono.email, () => modelos.aviso({
     nome: e.dono.nome, assunto: ok ? `O seu espaço foi aprovado: ${e.nome}` : `O seu espaço não foi aprovado: ${e.nome}`,
     titulo: ok ? 'O seu espaço está na Billet' : 'O seu espaço não foi aprovado',
     linhas: ok ? [`«${e.nome}» já aparece em «Lugares para evento».`] : [`Não foi possível publicar «${e.nome}».`, `Motivo: ${motivo ?? 'não indicado'}.`, 'Corrija os dados e volte a submeter.'],

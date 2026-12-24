@@ -5,6 +5,7 @@ import { bd } from '../bd';
 import { ErroAplicacao, conflito } from '../erros';
 import { HASH_FICTICIO, gerarHash, verificarPalavraPasse } from '../autenticacao/palavraPasse';
 import { enviarEmail, ligacao, modelos } from '../email';
+import { idiomaActual, idiomaEscolhido } from '@/i18n/servidor';
 
 type Linha = { id: string; nome: string; email: string; contacto: string | null; papel: 'UTILIZADOR' | 'ADMIN'; emailVerificadoEm: Date | null };
 const paraUtilizador = (u: Linha): Utilizador => ({
@@ -22,7 +23,7 @@ async function enviarVerificacao(u: { id: string; nome: string; email: string })
   await bd.verificacaoEmail.create({
     data: { utilizadorId: u.id, tokenHash: hashDoToken(token), expiraEm: new Date(Date.now() + HORAS_VERIFICACAO * 3_600_000) },
   });
-  await enviarEmail(u.email, modelos.verificarEmail({ nome: u.nome, url: ligacao(`/verificar-email?token=${token}`) }));
+  await enviarEmail(u.email, () => modelos.verificarEmail({ nome: u.nome, url: ligacao(`/verificar-email?token=${token}`) }));
 }
 
 export async function registarUtilizador(d: { nome: string; email: string; contacto: string; palavraPasse: string }): Promise<Utilizador> {
@@ -30,7 +31,7 @@ export async function registarUtilizador(d: { nome: string; email: string; conta
     throw conflito('Este email já está registado.');
   }
   const u = await bd.utilizador.create({
-    data: { nome: d.nome, email: d.email, contacto: d.contacto, palavraPasseHash: await gerarHash(d.palavraPasse) },
+    data: { nome: d.nome, email: d.email, contacto: d.contacto, palavraPasseHash: await gerarHash(d.palavraPasse), idioma: await idiomaActual() },
   });
   await enviarVerificacao(u);
   return paraUtilizador(u);
@@ -40,6 +41,8 @@ export async function autenticarUtilizador(email: string, palavraPasse: string):
   const u = await bd.utilizador.findUnique({ where: { email } });
   const valida = await verificarPalavraPasse(palavraPasse, u?.palavraPasseHash ?? HASH_FICTICIO);
   if (!u || !valida) throw new ErroAplicacao('Email ou palavra-passe incorrectos.', 401);
+  const idioma = await idiomaEscolhido();
+  if (idioma && idioma !== u.idioma) await bd.utilizador.update({ where: { id: u.id }, data: { idioma } });
   return paraUtilizador(u);
 }
 
@@ -66,7 +69,7 @@ export async function verificarEmail(token: string): Promise<void> {
     await tx.utilizador.update({ where: { id: u.id }, data: { emailVerificadoEm: u.emailVerificadoEm ?? new Date() } });
     await tx.ingresso.updateMany({ where: { utilizadorId: null, emailDestinatario: u.email }, data: { utilizadorId: u.id, emailDestinatario: null } });
   });
-  if (!u.emailVerificadoEm) await enviarEmail(u.email, modelos.boasVindas(u.nome));
+  if (!u.emailVerificadoEm) await enviarEmail(u.email, () => modelos.boasVindas(u.nome));
 }
 
 /** Envia a ligação de redefinição. Não revela se o email existe (a resposta da API é sempre a mesma). */
@@ -78,7 +81,7 @@ export async function pedirRedefinicao(email: string) {
   await bd.redefinicaoPalavraPasse.create({
     data: { utilizadorId: u.id, tokenHash: hashDoToken(token), expiraEm: new Date(Date.now() + 60 * 60_000) },
   });
-  await enviarEmail(u.email, modelos.redefinirPalavraPasse({ nome: u.nome, url: ligacao(`/redefinir-palavra-passe?token=${token}`) }));
+  await enviarEmail(u.email, () => modelos.redefinirPalavraPasse({ nome: u.nome, url: ligacao(`/redefinir-palavra-passe?token=${token}`) }));
 }
 
 /** Token de uso único. Termina todas as sessões abertas e actualiza a palavra-passe. */

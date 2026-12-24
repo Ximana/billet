@@ -893,3 +893,36 @@ a.admin__cartao:hover { border-color: var(--amarelo); }
 .lugar-accoes { display: flex; gap: .6rem; flex-wrap: wrap; margin: .2rem 0 1rem; }
 .lugar-accoes .botao { display: inline-flex; align-items: center; justify-content: center; text-decoration: none; }
 .lugar-accoes .botao--amarelo { color: #1b1b1b; }
+
+/* Selector de idioma (cabeçalho) */
+.idioma-menu { position: relative; display: flex; align-items: center; }
+.idioma-menu__botao { display: inline-flex; align-items: center; gap: .35rem; height: 2.4rem; padding: 0 .75rem; border: 1px solid #333; border-radius: 999px; background: none; color: var(--branco); font: inherit; font-size: .85rem; font-weight: 500; cursor: pointer; }
+.idioma-menu__botao:hover { background: #1b1b1b; color: var(--amarelo); }
+.idioma-menu__botao svg { width: 1.15rem; height: 1.15rem; }
+.idioma-menu__lista { position: absolute; top: calc(100% + .5rem); right: 0; z-index: 60; min-width: 14rem; padding: .35rem; background: #111; border: 1px solid #333; border-radius: 14px; box-shadow: 0 12px 30px rgba(0,0,0,.35); }
+.idioma-menu__lista button { display: flex; justify-content: space-between; align-items: center; gap: 1rem; width: 100%; min-height: 42px; padding: 0 .8rem; border: 0; border-radius: 10px; background: none; color: var(--branco); font: inherit; font-size: .9rem; text-align: left; cursor: pointer; }
+.idioma-menu__lista button:hover { background: #222; }
+.idioma-menu__lista button[aria-checked='true'] { color: var(--amarelo); }
+@media (max-width: 860px) {
+  .idioma-menu__botao { width: 42px; height: 42px; padding: 0; justify-content: center; border-color: transparent; background: #1b1b1b; }
+  .idioma-menu__botao svg { display: none; }
+  .idioma-menu__lista { position: fixed; top: 4.2rem; right: 1rem; }
+}
+/* Com o selector de idioma, o carrinho passa a ícone nas larguras intermédias e tudo aperta nos telemóveis pequenos. */
+@media (min-width: 861px) and (max-width: 1240px) {
+  .cabecalho__carrinho { width: 42px; min-width: 0; height: 42px; padding: 0; border-radius: 50%; justify-content: center; }
+  .cabecalho__carrinho-texto { display: none; }
+  .cabecalho__balao { display: grid; place-items: center; position: absolute; top: -4px; right: -4px; min-width: 20px; height: 20px; padding: 0 5px; border-radius: 999px; background: var(--vermelho); color: var(--branco); font-size: .7rem; font-weight: 600; line-height: 1; border: 2px solid var(--preto); box-sizing: content-box; }
+  .conta-menu__nome { max-width: 90px; }
+}
+@media (min-width: 861px) and (max-width: 960px) {
+  .cabecalho__nav a { padding: 0 .4rem; font-size: .82rem; }
+  .logo__imagem { width: 7.4rem; }
+  .conta-menu__nome { display: none; }
+}
+@media (max-width: 370px) {
+  .cabecalho__interior { gap: .3rem; padding-inline: .6rem; }
+  .cabecalho__conta { gap: .3rem; }
+  .cabecalho .logo__imagem { width: 5.6rem; }
+  .idioma-menu__botao, .conta-icone, .conta-menu__botao, .cabecalho__carrinho, .cabecalho__menu, .cabecalho__conta .conta-placeholder { width: 38px; height: 38px; }
+}

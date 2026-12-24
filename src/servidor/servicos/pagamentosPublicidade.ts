@@ -77,7 +77,7 @@ export async function aplicarEstadoExternoPublicidade(pagamentoId: string, estad
   if (p.tipo === 'SERVICO') {
     const mudou = await bd.campanha.updateMany({ where: { id: p.campanhaId, estado: 'AGUARDA_PAGAMENTO' }, data: { estado: 'EM_ANALISE' } });
     if (mudou.count === 0) return;
-    await enviarEmail(p.campanha.dono.email, modelos.aviso({
+    await enviarEmail(p.campanha.dono.email, () => modelos.aviso({
       nome: p.campanha.dono.nome, assunto: `Pagamento recebido: ${p.campanha.titulo}`, titulo: 'Pagamento recebido',
       linhas: [`Recebemos ${formatarKz(p.montante)} pela publicidade de «${p.campanha.titulo}».`, 'A nossa equipa vai rever o anúncio e avisamos assim que estiver no ar.'],
       accao: { rotulo: 'Ver a campanha', caminho: `/publicitar/campanhas/${p.campanhaId}` },
@@ -92,7 +92,7 @@ export async function aplicarEstadoExternoPublicidade(pagamentoId: string, estad
       { nome: prop.influenciador.utilizador.nome, email: prop.influenciador.utilizador.email, linha: `O cachê de ${formatarKz(p.montante)} da campanha «${p.campanha.titulo}» foi pago à Billet. Pode avançar com a divulgação; o repasse (menos ${prop.comissaoPercentagem}% de comissão) é feito pela Billet.` },
     ];
     for (const a of alvos) {
-      await enviarEmail(a.email, modelos.aviso({ nome: a.nome, assunto: `Cachê pago: ${p.campanha.titulo}`, titulo: 'Cachê pago', linhas: [a.linha] }));
+      await enviarEmail(a.email, () => modelos.aviso({ nome: a.nome, assunto: `Cachê pago: ${p.campanha.titulo}`, titulo: 'Cachê pago', linhas: [a.linha] }));
     }
   }
 }

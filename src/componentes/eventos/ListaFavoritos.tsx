@@ -8,9 +8,11 @@ import type { EventoResumo } from '@/tipos';
 import { EsqueletoGrelha } from '@/componentes/ui/Esqueletos';
 import { IconeCoracao } from '@/componentes/ui/Icones';
 import { CartaoEvento } from './CartaoEvento';
+import { useT } from '@/i18n/cliente';
 
 /** Os favoritos vivem no navegador (localStorage); aqui vão-se buscar ao servidor os dados dos eventos guardados. */
 export function ListaFavoritos() {
+  const t = useT();
   const { favoritos, carregado } = useFavoritos();
   const [eventos, setEventos] = useState<EventoResumo[] | null>(null);
   const [erro, setErro] = useState(false);
@@ -40,7 +42,7 @@ export function ListaFavoritos() {
   }, [carregado, chave]);
 
   if (!carregado || (eventos === null && !erro && favoritos.size > 0)) return <EsqueletoGrelha n={Math.min(Math.max(favoritos.size, 4), 8)} />;
-  if (erro) return <p className="vazio">Não foi possível carregar os favoritos. Verifique a ligação e tente novamente.</p>;
+  if (erro) return <p className="vazio">{t('Não foi possível carregar os favoritos. Verifique a ligação e tente novamente.')}</p>;
 
   const visiveis = (eventos ?? []).filter((e) => favoritos.has(e.id));
   const indisponiveis = favoritos.size - visiveis.length;
@@ -49,22 +51,22 @@ export function ListaFavoritos() {
     return (
       <div className="favoritos-vazio">
         <IconeCoracao width={44} height={44} />
-        <h2>Ainda não guardou nenhum evento</h2>
-        <p>Toque no coração de um evento para o guardar aqui e encontrá-lo facilmente mais tarde.</p>
-        <Link href="/pesquisa" className="botao botao--amarelo">Explorar eventos</Link>
+        <h2>{t('Ainda não guardou nenhum evento')}</h2>
+        <p>{t('Toque no coração de um evento para o guardar aqui e encontrá-lo facilmente mais tarde.')}</p>
+        <Link href="/pesquisa" className="botao botao--amarelo">{t('Explorar eventos')}</Link>
       </div>
     );
   }
 
   return (
     <>
-      <p className="migalhas">{visiveis.length} {visiveis.length === 1 ? 'evento guardado' : 'eventos guardados'}</p>
+      <p className="migalhas">{visiveis.length} {visiveis.length === 1 ? t('evento guardado') : t('eventos guardados')}</p>
       <div className="grelha-eventos">
         {visiveis.map((e, i) => <CartaoEvento key={e.id} evento={e} prioridade={i < 4} />)}
       </div>
       {indisponiveis > 0 && (
         <p className="migalhas favoritos__nota">
-          {indisponiveis === 1 ? '1 evento guardado já não está disponível.' : `${indisponiveis} eventos guardados já não estão disponíveis.`}
+          {indisponiveis === 1 ? t('1 evento guardado já não está disponível.') : t('{indisponiveis} eventos guardados já não estão disponíveis.', { indisponiveis })}
         </p>
       )}
     </>
