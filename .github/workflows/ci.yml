@@ -30,7 +30,7 @@ jobs:
       DATABASE_URL_TESTE: postgresql://billet:billet@localhost:5433/billet_teste?schema=public
       SESSAO_SEGREDO: segredo-de-integracao-continua-com-mais-de-32-caracteres
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -65,7 +65,7 @@ jobs:
       DIRECT_URL: postgresql://billet:billet@localhost:5433/billet_teste?schema=public
       SESSAO_SEGREDO: segredo-de-integracao-continua-com-mais-de-32-caracteres
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: actions/setup-node@v4
         with:
           node-version: 22
