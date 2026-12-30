@@ -31,7 +31,7 @@
     "seed": "tsx prisma/semente.ts"
   },
   "dependencies": {
-    "@prisma/client": "^6.1.0",
+    "@prisma/client": "^7.10.1",
     "bcryptjs": "^2.4.3",
     "cloudinary": "^2.5.1",
     "jose": "^5.9.6",
