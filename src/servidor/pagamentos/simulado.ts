@@ -10,6 +10,8 @@ const ESPERA_REFERENCIA_MS = 20_000;
  * Números terminados em 0000 simulam um pagamento recusado.
  */
 export const fornecedorSimulado: FornecedorPagamento = {
+  // O simulado «confirma» pelo tempo decorrido: reconciliar pagamentos abandonados inventaria compras.
+  reconciliavel: false,
   async iniciarExpress(_dados, telemovel) {
     const falha = telemovel.endsWith('0000') ? 'FALHA' : 'OK';
     return { referenciaExterna: `SIM-EXP-${falha}-${randomUUID()}` };

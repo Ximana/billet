@@ -5,6 +5,11 @@ import { BotaoRecusar } from '@/componentes/administracao/BotaoRecusar';
 import { exigirAdminPagina } from '@/servidor/autenticacao/sessao';
 import { listarEventosAdmin } from '@/servidor/servicos/administracao';
 import { formatarDataHora, formatarKz, formatarPeriodoExtenso } from '@/utilitarios/formatar';
+import { Paginacao } from '@/componentes/ui/Paginacao';
+import { lerPagina } from '@/utilitarios/paginacao';
+import { paginasEventos } from '@/servidor/servicos/administracao';
+import { BotaoModal } from '@/componentes/ui/BotaoModal';
+import { listarAlteracoesPendentes } from '@/servidor/servicos/edicao';
 import { tradutor } from '@/i18n/traduzir';
 
 export async function generateMetadata({ params }: { params: Promise<{ idioma: string }> }): Promise<Metadata> {
@@ -12,27 +17,50 @@ export async function generateMetadata({ params }: { params: Promise<{ idioma: s
   return { title: t('Eventos') };
 }
 
-const ESTADOS = ['PENDENTE', 'PUBLICADO', 'RECUSADO', 'ARQUIVADO'] as const;
-const ROTULOS = { PENDENTE: 'Pendentes', PUBLICADO: 'Publicados', RECUSADO: 'Recusados', ARQUIVADO: 'Arquivados' } as const;
+const ESTADOS = ['PENDENTE', 'PUBLICADO', 'RECUSADO', 'ARQUIVADO', 'CANCELADO'] as const;
+const ROTULOS = { PENDENTE: 'Pendentes', PUBLICADO: 'Publicados', RECUSADO: 'Recusados', ARQUIVADO: 'Arquivados', CANCELADO: 'Cancelados' } as const;
 
-export default async function PaginaEventosAdmin({ params, searchParams }: { searchParams: Promise<{ estado?: string }> } & { params: Promise<{ idioma: string }> }) {
+export default async function PaginaEventosAdmin({ params, searchParams }: { searchParams: Promise<{ estado?: string; pagina?: string }> } & { params: Promise<{ idioma: string }> }) {
   const { idioma } = await params; const tr = tradutor(idioma);
   await exigirAdminPagina('/administracao/eventos');
   const { estado: bruto } = await searchParams;
   const estado = ESTADOS.find((e) => e === bruto) ?? 'PENDENTE';
-  const eventos = await listarEventosAdmin(estado);
+  const pagina = lerPagina((await searchParams).pagina);
+  const eventos = await listarEventosAdmin(estado, pagina);
+
+  const alteracoes = await listarAlteracoesPendentes();
 
   return (
     <>
-      <div className="admin__filtros" role="tablist">
+      <div className="admin__filtros">
         {ESTADOS.map((e) => (
           <Link key={e} href={`/administracao/eventos?estado=${e}`} className={e === estado ? 'activa' : undefined}>{tr(ROTULOS[e])}</Link>
         ))}
       </div>
 
+      {alteracoes.length > 0 && (
+        <>
+          <h2 className="admin__subtitulo">{tr('Alterações por aprovar')}</h2>
+          <ul className="admin__lista">
+            {alteracoes.map((a) => (
+              <li key={a.slug} className="admin__item">
+                <h2>{a.titulo}</h2>
+                <p>{a.dono}</p>
+                <p><strong>{tr('Antes')}:</strong> {a.antes.join(' | ')}</p>
+                <p><strong>{tr('Depois')}:</strong> {a.depois.join(' | ')}</p>
+                <div className="admin__accoes">
+                  <BotaoAccao url={`/api/admin/eventos/${a.slug}/alteracao`} corpo={{ aprovar: true }} rotulo={tr('Aprovar')} />
+                  <BotaoModal url={`/api/admin/eventos/${a.slug}/alteracao`} extra={{ aprovar: false }} rotulo={tr('Recusar')} titulo={tr('Recusar')} classe="botao--vermelho" campos={[{ nome: 'motivo', rotulo: tr('Motivo'), tipo: 'textarea' }]} />
+                </div>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+
       {eventos.length === 0 ? <p className="vazio">{tr('Nenhum evento neste estado.')}</p> : (
         <ul className="admin__lista">
-          {eventos.map(({ evento: e, dono, iban, criadoEm }) => (
+          {eventos.map(({ evento: e, destaque, dono, iban, criadoEm }) => (
             <li key={e.id} className="admin__item">
               <div className="admin__item-cabecalho">
                 <div>
@@ -52,6 +80,12 @@ export default async function PaginaEventosAdmin({ params, searchParams }: { sea
                     <BotaoAccao url={`/api/admin/eventos/${e.id}/decisao`} corpo={{ decisao: 'ARQUIVADO' }} rotulo={tr('Arquivar')} classe="botao--vermelho"
                       confirmacao={tr('Arquivar o evento? Deixa de estar visível e à venda (os ingressos já emitidos continuam válidos).')} />
                   )}
+                  {estado === 'PUBLICADO' && <BotaoAccao url={`/api/admin/eventos/${e.id}/destaque`} corpo={{ destaque: !destaque }} rotulo={destaque ? tr('Tirar destaque') : tr('Destacar')} classe="botao--amarelo" />}
+                  {estado !== 'CANCELADO' && !e.terminado && (
+                    <BotaoModal url={`/api/gestao/eventos/${e.id}/cancelar`} rotulo={tr('Cancelar evento')} titulo={tr('Cancelar evento')} classe="botao--vermelho"
+                      texto={tr('Não pode ser desfeito. Os ingressos são anulados, os compradores são avisados e os valores pagos ficam a reembolsar.')}
+                      campos={[{ nome: 'motivo', rotulo: tr('Motivo'), tipo: 'textarea' }]} />
+                  )}
                   {estado === 'ARQUIVADO' && <BotaoAccao url={`/api/admin/eventos/${e.id}/decisao`} corpo={{ decisao: 'PUBLICADO' }} rotulo={tr('Republicar')} />}
                 </div>
               </div>
@@ -68,6 +102,7 @@ export default async function PaginaEventosAdmin({ params, searchParams }: { sea
           ))}
         </ul>
       )}
+      <Paginacao pagina={pagina} paginas={await paginasEventos(estado)} caminho="/administracao/eventos" params={{ estado }} />
     </>
   );
 }

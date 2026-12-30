@@ -2,7 +2,10 @@ import { timingSafeEqual } from 'node:crypto';
 import { processarFila } from '@/servidor/email';
 import { ErroAplicacao } from '@/servidor/erros';
 import { json, manipulador } from '@/servidor/http';
+import { registarManutencao } from '@/servidor/saude';
+import { limparLimites } from '@/servidor/limitador';
 import { libertarPedidosExpirados } from '@/servidor/servicos/pedidos';
+import { reconciliarPagamentos } from '@/servidor/servicos/reconciliacao';
 
 export const dynamic = 'force-dynamic';
 
@@ -19,8 +22,12 @@ function autorizado(req: Request) {
  */
 const executar = manipulador(async (req) => {
   if (!autorizado(req)) throw new ErroAplicacao('Não autorizado.', 401);
+  const reconciliados = await reconciliarPagamentos().catch((e) => { console.error('[manutencao] reconciliação', e); return 0; });
   await libertarPedidosExpirados();
-  return json({ emails: await processarFila() });
+  await limparLimites();
+  const emails = await processarFila();
+  await registarManutencao();
+  return json({ reconciliados, emails });
 });
 
 export const GET = executar;

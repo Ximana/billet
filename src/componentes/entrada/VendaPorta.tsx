@@ -59,12 +59,13 @@ export function VendaPorta({ eventoId, titulo, tipos }: Props) {
   async function pagar() {
     if (!pedido) return;
     setErro('');
-    if (metodo === 'MULTICAIXA_EXPRESS' && !telemovelValido(telemovel)) return setErro(tr('Indique o número do Multicaixa Express (9 dígitos, começa por 9).'));
+    const gratis = pedido.total === 0;
+    if (!gratis && metodo === 'MULTICAIXA_EXPRESS' && !telemovelValido(telemovel)) return setErro(tr('Indique o número do Multicaixa Express (9 dígitos, começa por 9).'));
     setATrabalhar(true);
     try {
       const criado = await pedirApi<Pagamento>('/api/pagamentos', {
         metodo: 'POST',
-        corpo: metodo === 'MULTICAIXA_EXPRESS' ? { pedidoId: pedido.id, metodo, telemovel: telemovel.replace(/\s/g, '') } : { pedidoId: pedido.id, metodo },
+        corpo: !gratis && metodo === 'MULTICAIXA_EXPRESS' ? { pedidoId: pedido.id, metodo, telemovel: telemovel.replace(/\s/g, '') } : { pedidoId: pedido.id, metodo: 'REFERENCIA' },
       });
       setPagamento(criado);
       setEtapa('a-pagar');
@@ -200,7 +201,7 @@ export function VendaPorta({ eventoId, titulo, tipos }: Props) {
       {etapa === 'pagamento' && pedido && (
         <div className="formulario-simples">
           <p className="porta__total">{quantidade} × {tipo?.nome} · <strong>{formatarKz(pedido.total, idioma)}</strong></p>
-          <fieldset className="metodos">
+          {pedido.total > 0 && <fieldset className="metodos">
             <legend className="so-leitores">{tr('Método de pagamento')}</legend>
             <label className={`metodo${metodo === 'MULTICAIXA_EXPRESS' ? ' metodo--activo' : ''}`}>
               <span>Multicaixa Express</span>
@@ -210,14 +211,14 @@ export function VendaPorta({ eventoId, titulo, tipos }: Props) {
               <span>{tr('Pagamento por referência')}</span>
               <input type="radio" name="metodo" checked={metodo === 'REFERENCIA'} onChange={() => setMetodo('REFERENCIA')} />
             </label>
-          </fieldset>
-          {metodo === 'MULTICAIXA_EXPRESS' && (
+          </fieldset>}
+          {pedido.total > 0 && metodo === 'MULTICAIXA_EXPRESS' && (
             <label className="campo"><span>{tr('Número do comprador no Multicaixa Express')}</span>
               <input type="tel" inputMode="tel" placeholder={tr('9XX XXX XXX')} value={telemovel} onChange={(e) => setTelemovel(e.target.value)} />
             </label>
           )}
           {erro && <em role="alert">{erro}</em>}
-          <button type="button" className="botao botao--verde botao--largo" onClick={pagar} disabled={aTrabalhar}>{aTrabalhar ? tr('A processar…') : tr('Pagar')}</button>
+          <button type="button" className="botao botao--verde botao--largo" onClick={pagar} disabled={aTrabalhar}>{aTrabalhar ? tr('A processar…') : pedido.total === 0 ? tr('Emitir ingressos') : tr('Pagar')}</button>
         </div>
       )}
 

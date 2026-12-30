@@ -4,7 +4,7 @@ import { ErroAplicacao } from '../erros';
 const IMAGENS = new Set(['image/jpeg', 'image/png', 'image/webp']);
 const VIDEOS: Record<string, string> = { 'video/mp4': 'mp4', 'video/webm': 'webm' };
 const MAX_IMAGEM = 8 * 1024 * 1024;
-const MAX_VIDEO = 50 * 1024 * 1024;
+export const MAX_VIDEO = 50 * 1024 * 1024;
 /** Lado máximo da imagem original guardada: cobre o maior ecrã servido (1600 px) e poupa envio e armazenamento. */
 export const LADO_MAXIMO = 1600;
 

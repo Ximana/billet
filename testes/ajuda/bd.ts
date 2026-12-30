@@ -9,6 +9,6 @@ export { bd };
 /** Esvazia todas as tabelas (a ordem não importa: CASCADE). */
 export async function limparBd() {
   await bd.$executeRawUnsafe(
-    `TRUNCATE TABLE "Email","RedefinicaoPalavraPasse","VerificacaoEmail","Ingresso","Pagamento","ItemPedido","Pedido","TipoIngresso","Evento","Categoria","Utilizador" RESTART IDENTITY CASCADE`,
+    `TRUNCATE TABLE "Email","RedefinicaoPalavraPasse","VerificacaoEmail","Ingresso","Pagamento","ItemPedido","Pedido","TipoIngresso","Evento","Categoria","Utilizador","Limite","CodigoAcesso","Repasse","Devolucao","EntradaIngresso","RegistoAccao","AlteracaoEmail","Sinal" RESTART IDENTITY CASCADE`,
   );
 }

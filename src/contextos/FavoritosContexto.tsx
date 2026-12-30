@@ -8,6 +8,7 @@ interface ValorFavoritos {
   alternar: (eventoId: string) => void;
   /** false até o navegador ler os favoritos guardados. */
   carregado: boolean;
+  substituir: (ids: string[]) => void;
 }
 
 const FavoritosContexto = createContext<ValorFavoritos | null>(null);
@@ -20,7 +21,7 @@ export function ProvedorFavoritos({ children }: { children: ReactNode }) {
     (id: string) => setLista((l) => (l.includes(id) ? l.filter((x) => x !== id) : [...l, id])),
     [setLista],
   );
-  const valor = useMemo(() => ({ favoritos, alternar, carregado }), [favoritos, alternar, carregado]);
+  const valor = useMemo(() => ({ favoritos, alternar, carregado, substituir: setLista }), [favoritos, alternar, carregado, setLista]);
   return <FavoritosContexto.Provider value={valor}>{children}</FavoritosContexto.Provider>;
 }
 

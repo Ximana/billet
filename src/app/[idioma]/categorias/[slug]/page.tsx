@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import { seo } from '@/utilitarios/seo';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { Suspense } from 'react';
@@ -11,8 +12,9 @@ import { tradutor } from '@/i18n/traduzir';
 type Props = { params: Promise<{ idioma: string; slug: string }>; searchParams: Promise<{ pagina?: string }> };
 
 export async function generateMetadata({ params }: Pick<Props, 'params'>): Promise<Metadata> {
-  const { slug } = await params;
-  return { title: (await categoriaEmCache(slug))?.nome ?? tradutor((await params).idioma)('Categoria') };
+  const { idioma, slug } = await params; const t = tradutor(idioma);
+  const c = await categoriaEmCache(slug);
+  return c ? seo(idioma, `/categorias/${slug}`, { titulo: t(c.nome) }) : { title: t('Categoria') };
 }
 
 export default async function PaginaCategoria({ params, searchParams }: Props) {
@@ -27,7 +29,7 @@ export default async function PaginaCategoria({ params, searchParams }: Props) {
       <p className="migalhas"><Link href="/categorias">{t('Categorias')}</Link> / {t(categoria.nome)}</p>
       <h1 className="titulo-seccao">{t(categoria.nome)}</h1>
       <Suspense key={n} fallback={<EsqueletoGrelha />}>
-        <ResultadosEventos categoria={slug} pagina={n} caminho={`/categorias/${slug}`} vazio={t('Ainda não há eventos publicados nesta categoria.')} />
+        <ResultadosEventos idioma={idioma} categoria={slug} pagina={n} caminho={`/categorias/${slug}`} vazio={t('Ainda não há eventos publicados nesta categoria.')} />
       </Suspense>
     </section>
   );

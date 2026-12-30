@@ -1,3 +1,4 @@
+import { EMPRESA } from '@/config/empresa';
 import { formatarKz } from '@/utilitarios/formatar';
 import type { Idioma } from '@/i18n/config';
 import { traduzirFrase } from '@/i18n/traduzir';
@@ -57,9 +58,9 @@ function moldura(original: Corpo): { html: string; texto: string } {
 <table width="600" cellpadding="0" cellspacing="0" style="max-width:600px;width:100%;background:#fff;border-radius:16px;overflow:hidden">
 <tr><td style="background:#000;padding:20px 28px;color:#fff;font-size:28px;font-weight:700">Billet<span style="font-size:12px;vertical-align:top">®</span></td></tr>
 <tr><td style="padding:28px"><h1 style="margin:0 0 20px;font-size:22px;color:#000">${esc(c.titulo)}</h1>${paragrafos}${c.extraHtml ?? ''}${botao}</td></tr>
-<tr><td style="background:#000;color:#bbb;padding:16px 28px;font-size:12px">Billet · Rua projectada, Morro Bento, Luanda · info@billetangola.ao</td></tr>
+<tr><td style="background:#000;color:#bbb;padding:16px 28px;font-size:12px">Billet · ${esc(EMPRESA.morada)} · ${esc(EMPRESA.email)}</td></tr>
 </table></td></tr></table></body></html>`;
-  const texto = [c.titulo, ...c.linhas, c.extraTexto, c.accao && `${c.accao.rotulo}: ${c.accao.url}`, 'Billet · info@billetangola.ao']
+  const texto = [c.titulo, ...c.linhas, c.extraTexto, c.accao && `${c.accao.rotulo}: ${c.accao.url}`, `Billet · ${EMPRESA.email}`]
     .filter(Boolean).join('\n\n');
   return { html, texto };
 }
@@ -162,6 +163,14 @@ export const modelos = {
     const { html, texto } = moldura({
       titulo: 'O seu pagamento vai ser reembolsado',
       linhas: [`Olá, ${primeiroNome(d.nome)}.`, `Recebemos o seu pagamento de ${formatarKz(d.total)}, mas os lugares esgotaram-se antes de a confirmação chegar. Lamentamos o incómodo.`, 'A nossa equipa vai reembolsar o valor integralmente e avisá-lo-á quando estiver concluído.'],
+    });
+    return { assunto: tr('Reembolso do seu pagamento'), html, texto };
+  },
+
+  devolucao(d: { nome: string; total: number }): Mensagem {
+    const { html, texto } = moldura({
+      titulo: 'O seu pagamento vai ser reembolsado',
+      linhas: [`Olá, ${primeiroNome(d.nome)}.`, `Recebemos um pagamento de ${formatarKz(d.total)} que não corresponde a nenhuma compra em aberto.`, 'A nossa equipa vai reembolsar o valor integralmente e avisá-lo-á quando estiver concluído.'],
     });
     return { assunto: tr('Reembolso do seu pagamento'), html, texto };
   },

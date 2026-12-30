@@ -17,7 +17,7 @@ npm run bd:semente              # categorias, eventos e contas de demonstração
 npm run dev                     # http://localhost:3000
 ```
 
-Contas da semente (palavra-passe `SEMENTE_PALAVRA_PASSE`, por omissão `Billet#2027`):
+Contas da semente (palavra-passe `SEMENTE_PALAVRA_PASSE`, a definir no `.env`; só em base de dados local):
 `paulo@billetangola.ao` (organizador, tem o evento de propriedade intelectual) e `admin@billetangola.ao` (administrador).
 
 Em produção: `npm run build && npm run bd:implantar && npm start`, com uma tarefa agendada (ver «Emails» e «Manutenção»).

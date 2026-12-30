@@ -5,15 +5,20 @@ import type { Prisma } from '@prisma/client';
 import type { Evento, EventoResumo, Formato, Pagina } from '@/tipos';
 import { normalizar } from '@/utilitarios/formatar';
 import { bd } from '../bd';
+import { limitar } from '../limitador';
 import { conflito, naoEncontrado, ErroAplicacao } from '../erros';
 import { enviarEmail, modelos } from '../email';
 import { apagarFicheiros, guardarFicheiros } from '../armazenamento';
+import { validarVideosCarregados } from '../armazenamento/directo';
 import type { DadosEvento } from '../validacao/esquemas';
 import { invalidarCatalogo, invalidarEvento } from '../cache/invalidar';
 import { gerarCodigoIngresso } from './ingressos';
 import { ordenarSessoes, resumirFormato, resumirSessoes } from '@/utilitarios/sessoes';
 import { agoraEmLuanda, dataRelatorio, nomeSeguro } from '../relatorios/formato';
 import type { DadosRelatorio } from '../relatorios/tipos';
+
+const MAX_OFERTAS_POR_HORA = 20;
+const MAX_OFERTAS_POR_DIA = 200;
 
 export const incluirEvento = {
   categoria: true,
@@ -32,6 +37,14 @@ export const GRADIENTES = [
 ];
 
 export const dia = (d: Date) => d.toISOString().slice(0, 10);
+
+/** Terminado quando a última sessão já acabou, em hora de Luanda. Sem sessões, vale o último dia do evento. */
+export function eventoTerminado(sessoes: { data: Date; horaFim: string }[], ultimoDia: Date): boolean {
+  const agora = agoraEmLuanda();
+  const momento = `${agora.isoData} ${agora.hora.slice(0, 5)}`;
+  if (sessoes.length === 0) return dia(ultimoDia) < agora.isoData;
+  return sessoes.every((s) => `${dia(s.data)} ${s.horaFim}` <= momento);
+}
 export const data = (iso: string) => new Date(`${iso}T00:00:00Z`);
 
 export function paraEvento(e: EventoBD): Evento {
@@ -46,6 +59,7 @@ export function paraEvento(e: EventoBD): Evento {
     organizador: { nome: e.nomeOrganizador, email: e.emailOrganizador, contacto: e.contactoOrganizador },
     palavrasChave: e.palavrasChave, gradiente: e.gradiente, imagem: e.imagemPrincipal ?? undefined,
     estado: e.estado, motivoRecusa: e.motivoRecusa ?? undefined, vendasEncerradas: e.vendasEncerradas,
+    terminado: eventoTerminado(e.sessoes, e.dataFim ?? e.dataInicio),
     ingressos: e.tiposIngresso.map((t) => ({
       id: t.id, nome: t.nome, descricao: t.descricao ?? undefined, limiteCompra: t.limiteCompra, preco: t.preco, lugares: t.lugares, vendidos: t.vendidos, oferecidos: t.oferecidos,
       disponiveis: Math.max(t.lugares - t.vendidos - t.oferecidos - t.reservados, 0),
@@ -59,12 +73,15 @@ export interface FiltroResumos {
   categoria?: string; termo?: string; pagina?: number; porPagina?: number;
   /** Só eventos marcados como destaque. */
   destaque?: boolean;
-  /** Só eventos que ainda não terminaram (a partir de hoje). */
+  /** Mantido por compatibilidade: as listas públicas mostram sempre só eventos por terminar. */
   futuros?: boolean;
 }
 
-/** Meia-noite (UTC) de hoje: as datas dos eventos são guardadas só com o dia. */
-const hoje = () => { const d = new Date(); return new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate())); };
+/** Meia-noite (UTC) do dia de hoje em Luanda: as datas dos eventos são guardadas só com o dia. */
+const hoje = () => data(agoraEmLuanda().isoData);
+
+/** Eventos cujo último dia ainda não passou. */
+const porTerminar = (): Prisma.EventoWhereInput => ({ OR: [{ dataFim: { gte: hoje() } }, { dataFim: null, dataInicio: { gte: hoje() } }] });
 
 const selecionarResumo = {
   slug: true, titulo: true, local: true, dataInicio: true, dataFim: true, horario: true, gradiente: true, imagemPrincipal: true,
@@ -85,7 +102,7 @@ export async function listarResumos(f: FiltroResumos = {}): Promise<Pagina<Event
     ...(f.categoria && { sessoes: { some: { categoria: { slug: f.categoria } } } }),
     ...(termo && { textoPesquisa: { contains: termo } }),
     ...(f.destaque && { destaque: true }),
-    ...(f.futuros && { OR: [{ dataFim: { gte: hoje() } }, { dataFim: null, dataInicio: { gte: hoje() } }] }),
+    ...porTerminar(),
   };
   const consultar = (pagina: number) => bd.evento.findMany({
     where, select: selecionarResumo, orderBy: [{ dataInicio: 'asc' }, { id: 'asc' }], skip: (pagina - 1) * porPagina, take: porPagina,
@@ -111,7 +128,7 @@ export async function listarResumosPorIds(ids: string[]): Promise<EventoResumo[]
 
 export async function listarDestaques(limite = 6): Promise<EventoResumo[]> {
   const eventos = await bd.evento.findMany({
-    where: { estado: 'PUBLICADO', destaque: true }, select: selecionarResumo, orderBy: [{ dataInicio: 'asc' }, { id: 'asc' }], take: limite,
+    where: { estado: 'PUBLICADO', destaque: true, ...porTerminar() }, select: selecionarResumo, orderBy: [{ dataInicio: 'asc' }, { id: 'asc' }], take: limite,
   });
   return eventos.map(paraResumo);
 }
@@ -155,9 +172,11 @@ export async function criarEvento(
   if (!principal) throw new ErroAplicacao('Adicione a imagem principal.', 422, { imagem: 'Adicione a imagem principal.' });
   const fotos = galeria.filter((f) => f.type.startsWith('image/'));
   const videos = galeria.filter((f) => f.type.startsWith('video/'));
-  if (fotos.length > 5 || videos.length > 2) throw new ErroAplicacao('A galeria aceita no máximo 5 fotos e 2 vídeos.', 422);
+  if (fotos.length > 5 || videos.length + d.videos.length > 2) throw new ErroAplicacao('A galeria aceita no máximo 5 fotos e 2 vídeos.', 422);
 
   if (!principal.type.startsWith('image/')) throw new ErroAplicacao('A imagem principal tem de ser uma imagem.', 422, { imagem: 'A imagem principal tem de ser uma imagem.' });
+
+  await validarVideosCarregados(d.videos, donoId);
 
   // Envio em paralelo (tudo ou nada). Se a gravação na base de dados falhar, os ficheiros enviados são apagados.
   const [imagemPrincipal, ...urlsGaleria] = await guardarFicheiros([principal, ...fotos, ...videos]);
@@ -182,7 +201,7 @@ export async function criarEvento(
           })),
         },
         gradiente: GRADIENTES[Math.floor(Math.random() * GRADIENTES.length)],
-        imagemPrincipal, galeria: urlsGaleria,
+        imagemPrincipal, galeria: [...urlsGaleria, ...d.videos],
         nomeOrganizador: d.organizador, emailOrganizador: d.email, contactoOrganizador: d.contacto, iban: d.iban,
         categoriaId: idDe.get(sessoes[0].categoria)!, donoId,
         tiposIngresso: { create: d.ingressos.map((t) => ({ nome: t.nome, descricao: t.descricao ?? null, preco: t.preco, lugares: t.lugares, limiteCompra: t.limiteCompra })) },
@@ -190,7 +209,7 @@ export async function criarEvento(
       include: incluir,
     });
   } catch (erro) {
-    await apagarFicheiros([imagemPrincipal, ...urlsGaleria]);
+    await apagarFicheiros([imagemPrincipal, ...urlsGaleria, ...d.videos]);
     throw erro;
   }
   const dono = await bd.utilizador.findUnique({ where: { id: donoId } });
@@ -217,13 +236,20 @@ export async function oferecerIngressos(
   // Contas por confirmar não recebem directamente: os ingressos ficam associados ao email e passam para a conta quando este for confirmado.
   const destinatario = encontrado?.emailVerificadoEm ? encontrado : null;
 
+  await limitar(`ofertas:${utilizadorId}`, MAX_OFERTAS_POR_HORA, 3_600_000);
+
   await bd.$transaction(async (tx) => {
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${utilizadorId}))`;
+    const hoje24h = await tx.ingresso.count({ where: { oferecidoPorId: utilizadorId, criadoEm: { gte: new Date(Date.now() - 86_400_000) } } });
+    if (hoje24h + oferta.quantidade > MAX_OFERTAS_POR_DIA) {
+      throw conflito(`Só pode oferecer ${MAX_OFERTAS_POR_DIA} ingressos em cada 24 horas.`);
+    }
     const n = await tx.$executeRaw`UPDATE "TipoIngresso" SET "oferecidos" = "oferecidos" + ${oferta.quantidade}
       WHERE "id" = ${tipo.id} AND "lugares" - "vendidos" - "oferecidos" - "reservados" >= ${oferta.quantidade}`;
     if (n === 0) throw conflito(`Só existem ${tipo.lugares - tipo.vendidos - tipo.oferecidos - tipo.reservados} lugares disponíveis neste tipo.`);
     await tx.ingresso.createMany({
       data: Array.from({ length: oferta.quantidade }, () => ({
-        codigo: gerarCodigoIngresso(), eventoId: e.id, tipoIngressoId: tipo.id, origem: 'OFERTA' as const,
+        codigo: gerarCodigoIngresso(), eventoId: e.id, tipoIngressoId: tipo.id, origem: 'OFERTA' as const, oferecidoPorId: utilizadorId,
         utilizadorId: destinatario?.id ?? null, emailDestinatario: destinatario ? null : oferta.email,
       })),
     });

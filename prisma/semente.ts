@@ -68,8 +68,39 @@ async function semearPublicidade(hash: string, donoId: string, categorias: Map<s
   }
 }
 
+async function semearCategorias() {
+  const categorias = new Map<string, string>();
+  for (const [ordem, c] of categoriasDemo.entries()) {
+    const r = await bd.categoria.upsert({
+      where: { slug: c.slug }, update: { nome: c.nome, gradiente: c.gradiente, ordem },
+      create: { slug: c.slug, nome: c.nome, gradiente: c.gradiente, ordem },
+    });
+    categorias.set(c.slug, r.id);
+  }
+
+  return categorias;
+}
+
+/** Os dados de demonstração têm contas com palavra-passe conhecida: só podem existir numa base de dados local. */
+function exigirAmbienteLocal(): string {
+  const anfitriao = new URL(process.env.DATABASE_URL ?? 'postgresql://desconhecido').hostname;
+  if (process.env.NODE_ENV === 'production' || !['localhost', '127.0.0.1', 'bd'].includes(anfitriao)) {
+    throw new Error(`Dados de demonstração recusados: «${anfitriao}» não é uma base de dados local. Em produção use «npm run bd:categorias».`);
+  }
+  const palavraPasse = process.env.SEMENTE_PALAVRA_PASSE ?? '';
+  if (palavraPasse.length < 8) throw new Error('Defina SEMENTE_PALAVRA_PASSE (pelo menos 8 caracteres) no .env.');
+  return palavraPasse;
+}
+
 async function principal() {
-  const palavraPasse = process.env.SEMENTE_PALAVRA_PASSE ?? 'Billet#2027';
+  // A verificação vem antes de qualquer escrita.
+  const soCategorias = process.argv.includes('--so-categorias');
+  const palavraPasse = soCategorias ? '' : exigirAmbienteLocal();
+  const categorias = await semearCategorias();
+  if (soCategorias) {
+    console.log(`Categorias criadas ou actualizadas: ${categorias.size}.`);
+    return;
+  }
   const hash = await bcrypt.hash(palavraPasse, 12);
 
   const admin = await bd.utilizador.upsert({
@@ -80,15 +111,6 @@ async function principal() {
     where: { email: 'paulo@billetangola.ao' }, update: {},
     create: { nome: 'Paulo Ximana', email: 'paulo@billetangola.ao', contacto: '911111111', palavraPasseHash: hash, emailVerificadoEm: new Date() },
   });
-
-  const categorias = new Map<string, string>();
-  for (const [ordem, c] of categoriasDemo.entries()) {
-    const r = await bd.categoria.upsert({
-      where: { slug: c.slug }, update: { nome: c.nome, gradiente: c.gradiente, ordem },
-      create: { slug: c.slug, nome: c.nome, gradiente: c.gradiente, ordem },
-    });
-    categorias.set(c.slug, r.id);
-  }
 
   for (const e of eventosDemo) {
     await bd.evento.upsert({
@@ -108,7 +130,12 @@ async function principal() {
   }
   await semearEspacos(demo.id);
   await semearPublicidade(hash, demo.id, categorias);
-  console.log(`Semente concluída. Contas: admin@billetangola.ao e paulo@billetangola.ao (palavra-passe: ${palavraPasse})`);
+  console.log(`Semente concluída. Contas: admin@billetangola.ao e paulo@billetangola.ao (palavra-passe: a de SEMENTE_PALAVRA_PASSE)`);
 }
 
-principal().finally(() => bd.$disconnect());
+principal()
+  .catch((e) => {
+    console.error(e instanceof Error ? e.message : e);
+    process.exitCode = 1;
+  })
+  .finally(() => bd.$disconnect());

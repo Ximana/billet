@@ -2,7 +2,44 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/). Versões em `package.json`. Actualize a secção **Não lançado** em cada PR.
 
+## Fase 2 — pagamentos e dinheiro
+
+Ver `docs/17-fase-2.md`. Migração `20261225120000_pagamentos`; variáveis novas (opcionais): `COMISSAO_INGRESSOS_PERCENTAGEM`, `PAGAMENTOS_PRAZO_EXPRESS_MIN`, `PAGAMENTOS_PRAZO_REFERENCIA_MIN`.
+
+## Fase 3 — funcionalidades em falta
+
+Ver `docs/18-fase-3.md`. Migração `20261226120000_funcionalidades`. Editar e cancelar eventos, transferir e anular ingressos, reembolso após alteração, entrada por dia, «A minha conta», gestão de categorias, destaques, registo de acções e paginação.
+
+## Fase 4 — legal e conteúdo
+
+Ver `docs/19-fase-4.md`. Migração `20261227120000_termos`. Páginas legais, aceitação dos termos no registo e na compra, contacto, perguntas frequentes e revisão de textos.
+
+## Fase 5 — SEO, experiência e acessibilidade
+
+Ver `docs/20-fase-5.md`. Migração `20261228120000_preferencias`.
+
+## Fase 6 — produção
+
+Ver `docs/21-fase-6.md`. Migração `20261229120000_operacao`; variável nova (opcional): `ALERTAS_EMAIL`. Saúde do site (`/api/saude`), alertas de erro, cópia diária cifrada da base de dados, testes de ponta a ponta no CI, teste de carga e scripts para testar emails e DNS.
+
+## Fase 7 — lançamento
+
+Ver `docs/22-lancamento.md`. Sem migrações. Variáveis novas (opcionais): `ORGANIZADORES_PILOTO`, `SUPORTE_RESPONSAVEL`. Painel «Lançamento» na administração, modo piloto e testes em ecrãs de telemóvel nos três idiomas.
+
+## Dados e guia de testes
+
+`npm run dados:teste` (só base local), `npm run emails`, `npm run conta -- criar-admin <email>` e os documentos em `docs/testes/`.
+
 ## [Não lançado]
+
+### Segurança e correcções
+- **Migração da base de dados:** limitador partilhado, códigos de acesso e autor das ofertas.
+- Semente de demonstração só em bases de dados locais; `bd:categorias` para produção; `npm run conta` para gerir contas.
+- Aviso visível quando o site publicado usa pagamentos simulados.
+- Câmara permitida ao próprio site (leitor de entrada); eventos terminados deixam de ser vendidos e listados; uma reserva pendente por conta e evento.
+- Limites de pedidos partilhados e por conta; segundo factor opcional para administradores; limite de ofertas; CSP em modo de observação.
+- Vídeos enviados directamente para o Cloudinary; o carrinho respeita o limite de cada tipo.
+- `next`, `sharp`, `nodemailer` e `zod` actualizados; Dependabot activo. Ver `docs/16-fases-0-e-1.md`.
 
 ### Adicionado
 - O site está disponível em português (Angola), português (Portugal) e inglês, com selector no cabeçalho. Endereços inalterados; a escolha fica num cookie (`billet_idioma`). Ligações como `/en/sobre` abrem directamente num idioma.

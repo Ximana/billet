@@ -6,6 +6,7 @@ import { pedirApi } from '@/servicos/api';
 import type { Evento, Ingresso } from '@/tipos';
 import { formatarPeriodoExtenso } from '@/utilitarios/formatar';
 import { Gaveta } from '@/componentes/ui/Gaveta';
+import { BotaoModal } from '@/componentes/ui/BotaoModal';
 import { AccoesIngresso } from './AccoesIngresso';
 import { useIdioma, useT } from '@/i18n/cliente';
 
@@ -54,7 +55,7 @@ export function ListaIngressos({ ingressos }: { ingressos: Ingresso[] }) {
     <>
       <ul className="ingressos">
         {ingressos.map((i) => (
-          <li key={i.codigo} className={`ingresso${i.usado ? ' ingresso--usado' : ''}`}>
+          <li key={i.codigo} className={`ingresso${i.usado || i.anulado ? ' ingresso--usado' : ''}`}>
             <div>
               <h2>
                 <button type="button" className="ingresso__abrir" aria-haspopup="dialog" onClick={() => abrir(i)}>{i.titulo}</button>
@@ -62,7 +63,17 @@ export function ListaIngressos({ ingressos }: { ingressos: Ingresso[] }) {
               <p>{t(i.local)} · {formatarPeriodoExtenso(i.dataInicio, i.dataFim, idioma)}</p>
               <p>{t('{horario} · Ingresso {tipoNome}', { horario: i.horario, tipoNome: i.tipoNome })}{i.origem === 'OFERTA' ? t(' (oferta)') : ''}</p>
               <code>{i.codigo}</code>
-              {i.usado && <p><strong>{t('Já utilizado')}</strong></p>}
+              {i.anulado ? <p><strong>{t('Anulado')}</strong></p> : i.usado ? <p><strong>{t('Já utilizado')}</strong></p> : (
+                <div className="ingresso__accoes">
+                  <BotaoModal url={`/api/ingressos/${i.codigo}/accao`} extra={{ accao: 'TRANSFERIR' }} rotulo={t('Transferir')} titulo={t('Transferir ingresso')} classe="botao--amarelo"
+                    texto={t('O ingresso passa para a outra pessoa e o seu código QR deixa de funcionar.')}
+                    campos={[{ nome: 'email', rotulo: t('Email do destinatário'), tipo: 'email' }]} />
+                  {i.podeReembolso && (
+                    <BotaoModal url={`/api/ingressos/${i.codigo}/accao`} extra={{ accao: 'REEMBOLSO' }} rotulo={t('Pedir reembolso')} titulo={t('Pedir reembolso')} classe="botao--vermelho"
+                      texto={t('A data ou o local do evento mudaram. Se pedir o reembolso, o ingresso é anulado.')} />
+                  )}
+                </div>
+              )}
             </div>
             {/* QR em SVG (≈2 KB), pedido só quando o cartão fica visível e guardado para sempre pelo navegador. */}
             {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -83,11 +94,11 @@ function DetalhesIngresso({ ingresso: i, detalhe }: { ingresso: Ingresso; detalh
   const idioma = useIdioma(); const t = useT();
   return (
     <>
-      <section className={`gaveta__ingresso${i.usado ? ' gaveta__ingresso--usado' : ''}`}>
+      <section className={`gaveta__ingresso${i.usado || i.anulado ? ' gaveta__ingresso--usado' : ''}`}>
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img src={`/api/ingressos/${i.codigo}/qr`} alt={t('QR do ingresso {codigo}', { codigo: i.codigo })} width={200} height={200} decoding="async" />
         <code>{i.codigo}</code>
-        <span className={`gaveta__estado${i.usado ? ' gaveta__estado--usado' : ''}`}>{i.usado ? t('Já utilizado') : t('Válido')}</span>
+        <span className={`gaveta__estado${i.usado || i.anulado ? ' gaveta__estado--usado' : ''}`}>{i.anulado ? t('Anulado') : i.usado ? t('Já utilizado') : t('Válido')}</span>
         <p>{t('Apresente este código à entrada do evento.')}</p>
       </section>
 

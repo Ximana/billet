@@ -5,7 +5,7 @@ import { registarUtilizador } from '@/servidor/servicos/utilizadores';
 import { esquemaRegisto } from '@/servidor/validacao/esquemas';
 
 export const POST = manipulador(async (req) => {
-  limitar(`registar:${ip(req)}`, 10, 15 * 60_000);
+  await limitar(`registar:${ip(req)}`, 10, 15 * 60_000);
   const dados = esquemaRegisto.parse(await lerJson(req));
   const utilizador = await registarUtilizador(dados);
   await iniciarSessao(utilizador);

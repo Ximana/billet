@@ -5,7 +5,7 @@ export class ErroApi extends Error {
 }
 
 interface Opcoes {
-  metodo?: 'GET' | 'POST' | 'PATCH' | 'DELETE';
+  metodo?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
   /** Objecto (enviado como JSON) ou FormData (multipart). */
   corpo?: unknown;
 }

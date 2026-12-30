@@ -16,12 +16,12 @@ const eventoBase = {
 
 describe('registo', () => {
   it('normaliza email e contacto', () => {
-    const r = esquemaRegisto.parse({ nome: 'Ana Silva', email: '  ANA@Teste.ao ', contacto: '923 456 789', palavraPasse: 'umaPalavra1' });
+    const r = esquemaRegisto.parse({ aceitaTermos: true, nome: 'Ana Silva', email: '  ANA@Teste.ao ', contacto: '923 456 789', palavraPasse: 'umaPalavra1' });
     expect(r.email).toBe('ana@teste.ao');
     expect(r.contacto).toBe('923456789');
   });
   it('rejeita palavra-passe curta e contacto inválido', () => {
-    const r = esquemaRegisto.safeParse({ nome: 'Ana Silva', email: 'ana@teste.ao', contacto: '12', palavraPasse: 'curta' });
+    const r = esquemaRegisto.safeParse({ aceitaTermos: true, nome: 'Ana Silva', email: 'ana@teste.ao', contacto: '12', palavraPasse: 'curta' });
     expect(r.success).toBe(false);
     if (!r.success) expect(r.error.issues.map((i) => i.path[0]).sort()).toEqual(['contacto', 'palavraPasse']);
   });
@@ -29,11 +29,12 @@ describe('registo', () => {
 
 describe('pedido', () => {
   const item = { eventoId: 'e', tipoId: 't', quantidade: 2 };
-  it('aceita um pedido válido', () => expect(esquemaPedido.safeParse({ itens: [item] }).success).toBe(true));
-  it('rejeita quantidade acima de 10 e pedidos vazios', () => {
-    expect(esquemaPedido.safeParse({ itens: [{ ...item, quantidade: 11 }] }).success).toBe(false);
-    expect(esquemaPedido.safeParse({ itens: [] }).success).toBe(false);
-    expect(esquemaPedido.safeParse({ itens: [{ ...item, quantidade: 0 }] }).success).toBe(false);
+  it('exige a aceitação dos termos', () => expect(esquemaPedido.safeParse({ itens: [item] }).success).toBe(false));
+  it('aceita um pedido válido', () => expect(esquemaPedido.safeParse({ aceitaTermos: true, itens: [item] }).success).toBe(true));
+  it('rejeita quantidade acima de 50 e pedidos vazios', () => {
+    expect(esquemaPedido.safeParse({ aceitaTermos: true, itens: [{ ...item, quantidade: 51 }] }).success).toBe(false);
+    expect(esquemaPedido.safeParse({ aceitaTermos: true, itens: [] }).success).toBe(false);
+    expect(esquemaPedido.safeParse({ aceitaTermos: true, itens: [{ ...item, quantidade: 0 }] }).success).toBe(false);
   });
 });
 

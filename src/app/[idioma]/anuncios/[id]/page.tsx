@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import { seo } from '@/utilitarios/seo';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { CartazEvento } from '@/componentes/eventos/CartazEvento';
@@ -11,8 +12,9 @@ export const revalidate = 60;
 type Props = { params: Promise<{ idioma: string; id: string }> };
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
-  const a = await obterAnuncio((await params).id);
-  return a ? { title: a.titulo, description: a.descricao.slice(0, 150) } : { title: tradutor((await params).idioma)('Evento não encontrado') };
+  const { idioma, id } = await params;
+  const a = await obterAnuncio(id);
+  return a ? seo(idioma, `/anuncios/${id}`, { titulo: a.titulo, descricao: a.descricao, imagem: a.imagem }) : { title: tradutor(idioma)('Evento não encontrado') };
 }
 
 export default async function PaginaAnuncio({ params }: Props) {

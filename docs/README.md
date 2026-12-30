@@ -30,6 +30,14 @@ Esta pasta é a **fonte única de verdade** do projecto. Quem entra na equipa l�
 | 13 | [Roadmap e pendências](13-roadmap-e-pendencias.md) | O que falta e limites conhecidos |
 | 14 | [Idiomas](14-idiomas.md) | Português (AO e PT) e inglês: como funciona e como acrescentar textos |
 | 15 | [Publicar os idiomas online](15-publicar-idiomas-online.md) | Passo a passo para actualizar a Vercel e o Neon |
+| 16 | [Fases 0 e 1](16-fases-0-e-1.md) | Segurança e correcções: como publicar |
+| 17 | [Fase 2](17-fase-2.md) | Pagamentos, reembolsos e repasses |
+| 18 | [Fase 3](18-fase-3.md) | Funcionalidades em falta |
+| 19 | [Fase 4](19-fase-4.md) | Legal e conteúdo |
+| 20 | [Fase 5](20-fase-5.md) | SEO, experiência e acessibilidade |
+| 21 | [Fase 6](21-fase-6.md) | Passagem a produção: planos, domínio, emails, vigilância, cópias e testes |
+| 22 | [Fase 7](22-lancamento.md) | Lançamento: prontidão, ensaio com dinheiro, piloto e dia do evento |
+| — | [Acessos de teste](testes/ACESSOS_DE_TESTE.md) · [Guia de testes](testes/GUIA_DE_TESTES.md) | Contas e cenários locais; guia de testes por fases |
 
 Ficheiros relacionados na raiz: [`README.md`](../README.md) · [`CHANGELOG.md`](../CHANGELOG.md) · [`CONTRIBUTING.md`](../CONTRIBUTING.md) · [`.env.example`](../.env.example).
 

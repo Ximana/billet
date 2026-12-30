@@ -7,3 +7,10 @@ next-env.d.ts
 .env
 armazenamento/*
 !armazenamento/.gitkeep
+
+# segredos: nunca versionar (apenas o exemplo)
+.env.*
+!.env.example
+CORRER_MIGRACOES_NEON.txt
+/test-results
+/playwright-report

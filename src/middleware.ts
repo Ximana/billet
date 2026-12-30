@@ -1,18 +1,27 @@
 import { NextResponse, type NextRequest } from 'next/server';
-import { COOKIE_IDIOMA, eIdioma, paraIdioma } from '@/i18n/config';
+import { COOKIE_IDIOMA, eIdioma, IDIOMA_PADRAO, paraIdioma } from '@/i18n/config';
+
+const opcoesCookie = { path: '/', maxAge: 60 * 60 * 24 * 365, sameSite: 'lax' } as const;
 
 /**
- * Cada idioma tem a sua versão em cache (`app/[idioma]`), mas o endereço visível não muda:
- * o cookie escolhe a versão. Uma ligação com prefixo (ex.: /en/sobre) fixa o idioma e redirecciona.
+ * Cada idioma tem a sua versão em cache (`app/[idioma]`).
+ * - `/en/...` e `/pt-PT/...` são endereços próprios (para os motores de busca e para partilhar) e guardam a escolha.
+ * - Sem prefixo, o cookie escolhe o idioma; sem cookie é o português de Angola.
+ * - `/pt-AO/...` redirecciona para o endereço sem prefixo, que é o canónico.
  */
 export function middleware(req: NextRequest) {
   const url = req.nextUrl.clone();
   const prefixo = url.pathname.split('/')[1];
 
   if (eIdioma(prefixo)) {
-    url.pathname = url.pathname.slice(prefixo.length + 1) || '/';
-    const resposta = NextResponse.redirect(url);
-    resposta.cookies.set(COOKIE_IDIOMA, prefixo, { path: '/', maxAge: 60 * 60 * 24 * 365, sameSite: 'lax' });
+    let resposta: NextResponse;
+    if (prefixo === IDIOMA_PADRAO) {
+      url.pathname = url.pathname.slice(prefixo.length + 1) || '/';
+      resposta = NextResponse.redirect(url);
+    } else {
+      resposta = NextResponse.next();
+    }
+    resposta.cookies.set(COOKIE_IDIOMA, prefixo, opcoesCookie);
     return resposta;
   }
 

@@ -11,7 +11,7 @@ export async function generateMetadata({ params }: { params: Promise<{ idioma: s
   return { title: t('Gerir eventos') };
 }
 
-const ESTADOS = { PENDENTE: 'Aguarda aprovação', PUBLICADO: 'Publicado', RECUSADO: 'Recusado', ARQUIVADO: 'Arquivado' } as const;
+const ESTADOS = { PENDENTE: 'Aguarda aprovação', PUBLICADO: 'Publicado', RECUSADO: 'Recusado', ARQUIVADO: 'Arquivado', CANCELADO: 'Cancelado' } as const;
 
 export default async function PaginaGerirEventos({ params }: { params: Promise<{ idioma: string }> }) {
   const { idioma } = await params; const t = tradutor(idioma);

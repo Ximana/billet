@@ -1,10 +1,11 @@
 import type { Metadata } from 'next';
+import { seo } from '@/utilitarios/seo';
 import Link from 'next/link';
 import { tradutor } from '@/i18n/traduzir';
 
 export async function generateMetadata({ params }: { params: Promise<{ idioma: string }> }): Promise<Metadata> {
-  const t = tradutor((await params).idioma);
-  return { title: t('Vender Billet') };
+  const { idioma } = await params; const t = tradutor(idioma);
+  return seo(idioma, '/vender', { titulo: t('Vender Billet') });
 }
 
 const IconeCriar = () => (
@@ -24,6 +25,7 @@ export default async function PaginaVender({ params }: { params: Promise<{ idiom
   const { idioma } = await params; const t = tradutor(idioma);
   return (
     <section className="contentor vender">
+      <h1 className="so-leitores">{t('Vender Billet')}</h1>
       <Link href="/vender/criar" className="vender__cartao"><IconeCriar /><span>{t('CRIAR EVENTO')}</span></Link>
       <Link href="/vender/gerir" className="vender__cartao"><IconeGerir /><span>{t('GERIR EVENTO')}</span></Link>
     </section>

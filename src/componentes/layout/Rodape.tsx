@@ -1,6 +1,7 @@
 'use client';
 
 import Link from 'next/link';
+import { EMPRESA } from '@/config/empresa';
 import { useT } from '@/i18n/cliente';
 import { Logo } from '@/componentes/ui/Logo';
 
@@ -26,12 +27,19 @@ export function Rodape() {
         </nav>
         <div>
           <h2>{t('Contacte-nos')}</h2>
-          <a href="mailto:info@billetangola.ao">info@billetangola.ao</a>
-          <a href="tel:+244900000000">+244 900 000 000</a>
+          <a href={`mailto:${EMPRESA.email}`}>{EMPRESA.email}</a>
+          {EMPRESA.telefone && <a href={`tel:${EMPRESA.telefone.replace(/\s/g, '')}`}>{EMPRESA.telefone}</a>}
+          <Link href="/contacto">{t('Contacto')}</Link>
+          <Link href="/perguntas-frequentes">{t('Perguntas frequentes')}</Link>
         </div>
         <div className="rodape__direitos">
-          <p>© 2026 Billet</p>
-          <p>{t('Rua projectada, Morro Bento, Luanda')}</p>
+          <p className="rodape__legal">
+            <Link href="/legal/termos">{t('Termos de utilização')}</Link>
+            <Link href="/legal/privacidade">{t('Política de privacidade')}</Link>
+            <Link href="/legal/reembolsos">{t('Política de reembolso')}</Link>
+          </p>
+          <p>© {new Date().getFullYear()} Billet</p>
+          <p>{t(EMPRESA.morada)}</p>
         </div>
       </div>
     </footer>

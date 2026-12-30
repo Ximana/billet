@@ -1,4 +1,5 @@
 import 'server-only';
+import { POR_PAGINA_ADMIN, totalPaginas } from '@/utilitarios/paginacao';
 import type { Prisma } from '@prisma/client';
 import type { Evento } from '@/tipos';
 import { bd } from '../bd';
@@ -6,14 +7,22 @@ import { conflito, naoEncontrado, proibido } from '../erros';
 import { enviarEmail, modelos, reenviarEmail } from '../email';
 import { invalidarCatalogo } from '../cache/invalidar';
 import { incluirEvento, paraEvento } from './eventos';
+import { listarDevolucoesDeIngressos, marcarDevolucaoFeita } from './anulacoes';
 
-type EstadoEvento = 'PENDENTE' | 'PUBLICADO' | 'RECUSADO' | 'ARQUIVADO';
+type EstadoEvento = 'PENDENTE' | 'PUBLICADO' | 'RECUSADO' | 'ARQUIVADO' | 'CANCELADO';
+
+const aDevolver = { reembolsoPedidoEm: { not: null }, reembolsadoEm: null };
 
 // ---------- resumo ----------
 export async function contarPendencias() {
   const [eventos, reembolsos, campanhas, influenciadores, lugares] = await Promise.all([
     bd.evento.count({ where: { estado: 'PENDENTE' } }),
-    bd.pedido.count({ where: { estado: 'REEMBOLSAR' } }),
+    Promise.all([
+      bd.pedido.count({ where: { estado: 'REEMBOLSAR' } }),
+      bd.pagamento.count({ where: aDevolver }),
+      bd.pagamentoPublicidade.count({ where: aDevolver }),
+      bd.devolucao.count({ where: { reembolsadoEm: null } }),
+    ]).then((n) => n.reduce((s, x) => s + x, 0)),
     bd.campanha.count({ where: { estado: 'EM_ANALISE' } }),
     bd.influenciador.count({ where: { estado: 'PENDENTE' } }),
     bd.espaco.count({ where: { estado: 'PENDENTE' } }),
@@ -35,16 +44,18 @@ export async function obterResumo() {
 }
 
 // ---------- eventos ----------
-export interface EventoAdmin { evento: Evento; dono: { nome: string; email: string }; iban: string; criadoEm: string }
+export interface EventoAdmin { destaque: boolean; evento: Evento; dono: { nome: string; email: string }; iban: string; criadoEm: string }
 
-export async function listarEventosAdmin(estado?: EstadoEvento): Promise<EventoAdmin[]> {
+export const paginasEventos = async (estado?: EstadoEvento) => totalPaginas(await bd.evento.count({ where: estado ? { estado } : undefined }));
+
+export async function listarEventosAdmin(estado?: EstadoEvento, pagina = 1): Promise<EventoAdmin[]> {
   const eventos = await bd.evento.findMany({
     where: estado ? { estado } : undefined,
     include: { ...incluirEvento, dono: true },
     orderBy: { criadoEm: 'desc' },
-    take: 200,
+    skip: (pagina - 1) * POR_PAGINA_ADMIN, take: POR_PAGINA_ADMIN,
   });
-  return eventos.map((e) => ({ evento: paraEvento(e), dono: { nome: e.dono.nome, email: e.dono.email }, iban: e.iban, criadoEm: e.criadoEm.toISOString() }));
+  return eventos.map((e) => ({ evento: paraEvento(e), destaque: e.destaque, dono: { nome: e.dono.nome, email: e.dono.email }, iban: e.iban, criadoEm: e.criadoEm.toISOString() }));
 }
 
 const TRANSICOES: Record<'PUBLICADO' | 'RECUSADO' | 'ARQUIVADO', EstadoEvento[]> = {
@@ -68,6 +79,12 @@ export async function decidirEvento(slug: string, decisao: 'PUBLICADO' | 'RECUSA
   if (decisao !== 'ARQUIVADO' && !(decisao === 'PUBLICADO' && e.estado === 'ARQUIVADO')) {
     await enviarEmail(e.dono.email, () => modelos.eventoDecidido({ nome: e.dono.nome, evento: e.titulo, slug: e.slug, aprovado: decisao === 'PUBLICADO', motivo }));
   }
+}
+
+export async function destacarEvento(slug: string, destaque: boolean) {
+  const r = await bd.evento.updateMany({ where: { slug, ...(destaque && { estado: 'PUBLICADO' }) }, data: { destaque } });
+  if (r.count === 0) throw conflito('Só pode destacar eventos publicados.');
+  invalidarCatalogo(slug);
 }
 
 // ---------- reembolsos ----------
@@ -101,14 +118,53 @@ export async function marcarReembolsado(pedidoId: string) {
   await enviarEmail(p.utilizador.email, () => modelos.reembolsoConcluido({ nome: p.utilizador.nome, total: p.total }));
 }
 
+/** Pagamentos sem contrapartida (duplicados, tardios, campanhas recusadas). */
+export async function listarDevolucoes() {
+  const where = { reembolsoPedidoEm: { not: null } };
+  const orderBy = [{ reembolsadoEm: { sort: 'asc' as const, nulls: 'first' as const } }, { reembolsoPedidoEm: 'desc' as const }];
+  const [ingressos, publicidade] = await Promise.all([
+    bd.pagamento.findMany({ where, include: { pedido: { include: { utilizador: true } } }, orderBy, take: 200 }),
+    bd.pagamentoPublicidade.findMany({ where, include: { campanha: { include: { dono: true } } }, orderBy, take: 200 }),
+  ]);
+  const comum = (p: (typeof ingressos)[number] | (typeof publicidade)[number], u: { nome: string; email: string; contacto: string | null }) => ({
+    id: p.id, montante: p.montante, metodo: p.metodo, telemovel: p.telemovel ?? undefined, referencia: p.referencia ?? undefined,
+    referenciaExterna: p.referenciaExterna ?? undefined, desde: p.reembolsoPedidoEm!.toISOString(), reembolsado: !!p.reembolsadoEm,
+    cliente: { nome: u.nome, email: u.email, contacto: u.contacto ?? '' },
+  });
+  const anulados = (await listarDevolucoesDeIngressos()).map((d) => ({
+    id: d.id, montante: d.montante, metodo: null, telemovel: undefined, referencia: undefined, referenciaExterna: undefined,
+    desde: d.criadoEm.toISOString(), reembolsado: !!d.reembolsadoEm, origem: 'ANULACAO' as const, descricao: `${d.evento.titulo} — ${d.motivo}`,
+    cliente: { nome: d.nome, email: d.email ?? '', contacto: d.contacto ?? '' },
+  }));
+  return [
+    ...anulados,
+    ...ingressos.map((p) => ({ ...comum(p, p.pedido.utilizador), origem: 'INGRESSOS' as const, descricao: p.pedidoId })),
+    ...publicidade.map((p) => ({ ...comum(p, p.campanha.dono), origem: 'PUBLICIDADE' as const, descricao: p.campanha.titulo })),
+  ].sort((a, b) => Number(a.reembolsado) - Number(b.reembolsado) || b.desde.localeCompare(a.desde));
+}
+
+export async function marcarDevolvido(origem: 'INGRESSOS' | 'PUBLICIDADE' | 'ANULACAO', id: string) {
+  if (origem === 'ANULACAO') return void (await marcarDevolucaoFeita(id));
+  const args = { where: { id, ...aDevolver }, data: { reembolsadoEm: new Date() } };
+  const r = origem === 'INGRESSOS' ? await bd.pagamento.updateMany(args) : await bd.pagamentoPublicidade.updateMany(args);
+  if (r.count === 0) throw conflito('Este pagamento não está a aguardar reembolso.');
+  const u = origem === 'INGRESSOS'
+    ? await bd.pagamento.findUniqueOrThrow({ where: { id }, include: { pedido: { include: { utilizador: true } } } }).then((p) => ({ ...p.pedido.utilizador, montante: p.montante }))
+    : await bd.pagamentoPublicidade.findUniqueOrThrow({ where: { id }, include: { campanha: { include: { dono: true } } } }).then((p) => ({ ...p.campanha.dono, montante: p.montante }));
+  await enviarEmail(u.email, () => modelos.reembolsoConcluido({ nome: u.nome, total: u.montante }));
+}
+
 // ---------- utilizadores ----------
-export async function listarUtilizadores(termo = '') {
+const filtroUtilizadores = (termo: string): Prisma.UtilizadorWhereInput | undefined => {
   const t = termo.trim();
-  const where: Prisma.UtilizadorWhereInput | undefined = t
-    ? { OR: [{ nome: { contains: t, mode: 'insensitive' } }, { email: { contains: t, mode: 'insensitive' } }] }
-    : undefined;
+  return t ? { OR: [{ nome: { contains: t, mode: 'insensitive' } }, { email: { contains: t, mode: 'insensitive' } }] } : undefined;
+};
+export const paginasUtilizadores = async (termo = '') => totalPaginas(await bd.utilizador.count({ where: filtroUtilizadores(termo) }));
+
+export async function listarUtilizadores(termo = '', pagina = 1) {
+  const where = filtroUtilizadores(termo);
   const lista = await bd.utilizador.findMany({
-    where, orderBy: { criadoEm: 'desc' }, take: 100,
+    where, orderBy: { criadoEm: 'desc' }, skip: (pagina - 1) * POR_PAGINA_ADMIN, take: POR_PAGINA_ADMIN,
     include: { _count: { select: { ingressos: true, eventos: true } } },
   });
   return lista.map((u) => ({
@@ -124,9 +180,11 @@ export async function alterarPapel(id: string, papel: 'UTILIZADOR' | 'ADMIN', ac
 }
 
 // ---------- emails ----------
-export async function listarEmails(estado?: 'PENDENTE' | 'A_ENVIAR' | 'ENVIADO' | 'FALHADO') {
+export const paginasEmails = async (estado?: 'PENDENTE' | 'A_ENVIAR' | 'ENVIADO' | 'FALHADO') => totalPaginas(await bd.email.count({ where: estado ? { estado } : undefined }));
+
+export async function listarEmails(estado?: 'PENDENTE' | 'A_ENVIAR' | 'ENVIADO' | 'FALHADO', pagina = 1) {
   const emails = await bd.email.findMany({
-    where: estado ? { estado } : undefined, orderBy: { criadoEm: 'desc' }, take: 100,
+    where: estado ? { estado } : undefined, orderBy: { criadoEm: 'desc' }, skip: (pagina - 1) * POR_PAGINA_ADMIN, take: POR_PAGINA_ADMIN,
     select: { id: true, para: true, assunto: true, estado: true, tentativas: true, erro: true, criadoEm: true, enviadoEm: true },
   });
   return emails.map((e) => ({ ...e, criadoEm: e.criadoEm.toISOString(), enviadoEm: e.enviadoEm?.toISOString() ?? null }));

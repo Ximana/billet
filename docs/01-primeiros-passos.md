@@ -22,7 +22,7 @@ Emails enviados em desenvolvimento aparecem no Mailpit: http://localhost:8025.
 
 ## Contas criadas pela semente
 
-A palavra-passe é `SEMENTE_PALAVRA_PASSE` (por omissão `Billet#2027`). Veja os emails em `prisma/dados-demo.ts` / `prisma/semente.ts`. Há uma conta **ADMIN**, organizadores e compradores.
+A palavra-passe é a que definir em `SEMENTE_PALAVRA_PASSE` no `.env` (obrigatória, mínimo 8 caracteres). A semente de demonstração só corre em bases de dados locais. Veja os emails em `prisma/dados-demo.ts` / `prisma/semente.ts`. Há uma conta **ADMIN**, organizadores e compradores.
 
 ## Scripts (`package.json`)
 

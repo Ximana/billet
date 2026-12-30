@@ -26,7 +26,7 @@ export function ListaCarrinho() {
               <Link href={`/evento/${i.eventoId}`}><strong>{i.titulo}</strong></Link>
               <p>{i.tipoNome} · {formatarKz(i.preco, idioma)} · {i.dataInicio ? formatarPeriodoCurto(i.dataInicio, i.dataFim, idioma) : i.periodo}</p>
             </div>
-            <SeletorQuantidade rotulo={t('ingressos {tipoNome} de {titulo}', { tipoNome: i.tipoNome, titulo: i.titulo })} valor={i.quantidade} minimo={1} maximo={10}
+            <SeletorQuantidade rotulo={t('ingressos {tipoNome} de {titulo}', { tipoNome: i.tipoNome, titulo: i.titulo })} valor={i.quantidade} minimo={1} maximo={i.limite ?? 10}
               aoAlterar={(v) => alterarQuantidade(i.eventoId, i.tipoId, v)} />
             <strong>{formatarKz(i.preco * i.quantidade, idioma)}</strong>
             <button type="button" className="botao botao--contorno" onClick={() => remover(i.eventoId, i.tipoId)}>{t('Remover')}</button>

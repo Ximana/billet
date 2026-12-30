@@ -7,6 +7,9 @@ import { RedesInfluenciador } from '@/componentes/publicidade/RedesInfluenciador
 import { exigirAdminPagina } from '@/servidor/autenticacao/sessao';
 import { listarInfluenciadoresAdmin } from '@/servidor/servicos/influenciadores';
 import { formatarKz } from '@/utilitarios/formatar';
+import { Paginacao } from '@/componentes/ui/Paginacao';
+import { lerPagina } from '@/utilitarios/paginacao';
+import { paginasInfluenciadores } from '@/servidor/servicos/influenciadores';
 import { tradutor } from '@/i18n/traduzir';
 
 export async function generateMetadata({ params }: { params: Promise<{ idioma: string }> }): Promise<Metadata> {
@@ -18,16 +21,17 @@ export const dynamic = 'force-dynamic';
 const ESTADOS = ['PENDENTE', 'APROVADO', 'RECUSADO', 'SUSPENSO'] as const;
 const ROTULOS = { PENDENTE: 'Pendentes', APROVADO: 'Aprovados', RECUSADO: 'Recusados', SUSPENSO: 'Suspensos' } as const;
 
-export default async function PaginaInfluenciadoresAdmin({ params, searchParams }: { searchParams: Promise<{ estado?: string }> } & { params: Promise<{ idioma: string }> }) {
+export default async function PaginaInfluenciadoresAdmin({ params, searchParams }: { searchParams: Promise<{ estado?: string; pagina?: string }> } & { params: Promise<{ idioma: string }> }) {
   const { idioma } = await params; const t = tradutor(idioma);
   await exigirAdminPagina('/administracao/influenciadores');
   const { estado: bruto } = await searchParams;
   const estado = ESTADOS.find((e) => e === bruto) ?? 'PENDENTE';
-  const lista = await listarInfluenciadoresAdmin(estado);
+  const pagina = lerPagina((await searchParams).pagina);
+  const lista = await listarInfluenciadoresAdmin(estado, pagina);
   const url = (id: string) => `/api/admin/influenciadores/${id}/decisao`;
   return (
     <>
-      <div className="admin__filtros" role="tablist">
+      <div className="admin__filtros">
         {ESTADOS.map((e) => <Link key={e} href={`/administracao/influenciadores?estado=${e}`} className={e === estado ? 'activa' : undefined}>{t(ROTULOS[e])}</Link>)}
       </div>
       {lista.length === 0 ? <p className="vazio">{t('Nenhum influenciador neste estado.')}</p> : (
@@ -56,6 +60,7 @@ export default async function PaginaInfluenciadoresAdmin({ params, searchParams 
           ))}
         </ul>
       )}
+      <Paginacao pagina={pagina} paginas={await paginasInfluenciadores(estado)} caminho="/administracao/influenciadores" params={{ estado }} />
     </>
   );
 }

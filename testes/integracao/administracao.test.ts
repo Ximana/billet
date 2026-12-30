@@ -133,7 +133,7 @@ describe('resumo', () => {
     const r = await obterResumo();
     expect(r).toMatchObject({ utilizadores: 3, receita: 15000, emailsFalhados: 1, pendencias: { eventos: 1, reembolsos: 1 } });
     expect(r.eventos).toMatchObject({ PENDENTE: 1, PUBLICADO: 1 });
-    expect(await contarPendencias()).toEqual({ eventos: 1, reembolsos: 1 });
+    expect(await contarPendencias()).toEqual({ eventos: 1, reembolsos: 1, campanhas: 0, influenciadores: 0, lugares: 0 });
   });
 
   it('lista os emails filtrando por estado', async () => {

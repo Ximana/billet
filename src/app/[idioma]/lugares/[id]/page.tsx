@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import { seo } from '@/utilitarios/seo';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { ContactoEspaco } from '@/componentes/lugares/ContactoEspaco';
@@ -12,9 +13,11 @@ import { tradutor } from '@/i18n/traduzir';
 export const dynamic = 'force-dynamic';
 
 export async function generateMetadata({ params }: { params: Promise<{ idioma: string; id: string }> }): Promise<Metadata> {
-  const { id } = await params;
+  const { idioma, id } = await params; const t = tradutor(idioma);
   const e = await obterEspaco(id);
-  return e ? { title: e.nome, description: tradutor((await params).idioma)('{tipo} em {cidade}, {provincia}. Capacidade para {n} pessoas.', { tipo: tradutor((await params).idioma)(e.tipo), cidade: e.cidade, provincia: e.provincia, n: e.capacidade }) } : { title: tradutor((await params).idioma)('Espaço não encontrado') };
+  if (!e) return { title: t('Espaço não encontrado') };
+  const descricao = t('{tipo} em {cidade}, {provincia}. Capacidade para {n} pessoas.', { tipo: t(e.tipo), cidade: e.cidade, provincia: e.provincia, n: e.capacidade });
+  return seo(idioma, `/lugares/${id}`, { titulo: e.nome, descricao, imagem: e.imagens[0] });
 }
 
 export default async function PaginaEspaco({ params }: { params: Promise<{ idioma: string; id: string }> }) {

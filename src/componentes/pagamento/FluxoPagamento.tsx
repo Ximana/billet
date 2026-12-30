@@ -11,6 +11,7 @@ import type { MetodoPagamento, Pagamento } from '@/tipos';
 import { formatarKz, formatarTempo } from '@/utilitarios/formatar';
 import { telemovelValido } from '@/utilitarios/validacao';
 import { useIdioma, useT } from '@/i18n/cliente';
+import { AceitarTermos } from '@/componentes/legal/AceitarTermos';
 
 type Etapa = 'metodo' | 'a-pagar' | 'confirmado' | 'expirado' | 'falhou';
 
@@ -22,10 +23,12 @@ export function FluxoPagamento() {
   const itensPagar = compraDirecta ?? itens;
   const totalEstimado = itensPagar.reduce((s, i) => s + i.preco * i.quantidade, 0);
 
+  const gratis = itensPagar.length > 0 && totalEstimado === 0;
   const [etapa, setEtapa] = useState<Etapa>('metodo');
   const [metodo, setMetodo] = useState<MetodoPagamento>('MULTICAIXA_EXPRESS');
   const [telemovel, setTelemovel] = useState('');
   const [erro, setErro] = useState('');
+  const [aceita, setAceita] = useState(false);
   const [aTrabalhar, setATrabalhar] = useState(false);
   const [pagamento, setPagamento] = useState<Pagamento | null>(null);
   const [restante, setRestante] = useState(0);
@@ -78,24 +81,26 @@ export function FluxoPagamento() {
 
   async function iniciar() {
     setErro('');
-    if (metodo === 'MULTICAIXA_EXPRESS' && !telemovelValido(telemovel)) {
+    if (!gratis && metodo === 'MULTICAIXA_EXPRESS' && !telemovelValido(telemovel)) {
       return setErro(t('Indique um número válido (9 dígitos, começa por 9).'));
     }
+    if (!aceita) return setErro(t('Tem de aceitar os termos para continuar.'));
     setATrabalhar(true);
     try {
       const pedido = await pedirApi<{ id: string }>('/api/pedidos', {
         metodo: 'POST',
-        corpo: { itens: itensPagar.map(({ eventoId, tipoId, quantidade }) => ({ eventoId, tipoId, quantidade })) },
+        corpo: { aceitaTermos: true, itens: itensPagar.map(({ eventoId, tipoId, quantidade }) => ({ eventoId, tipoId, quantidade })) },
       });
       pedidoId.current = pedido.id;
       const criado = await pedirApi<Pagamento>('/api/pagamentos', {
         metodo: 'POST',
-        corpo: metodo === 'MULTICAIXA_EXPRESS'
+        corpo: !gratis && metodo === 'MULTICAIXA_EXPRESS'
           ? { pedidoId: pedido.id, metodo, telemovel: telemovel.replace(/\s/g, '') }
-          : { pedidoId: pedido.id, metodo },
+          : { pedidoId: pedido.id, metodo: 'REFERENCIA' },
       });
       setPagamento(criado);
-      setEtapa('a-pagar');
+      if (criado.estado === 'CONFIRMADO') concluir();
+      else setEtapa('a-pagar');
     } catch (e) {
       setErro(mensagemDeErro(e));
     } finally {
@@ -112,7 +117,7 @@ export function FluxoPagamento() {
             <path d="M16.5 40.5A36 36 0 1 1 14 55" /><path d="m33 52 17 17 24-26" />
           </svg>
         </span>
-        <h2>{t('Pagamento confirmado')}</h2>
+        <h2>{gratis || pagamento?.montante === 0 ? t('Ingressos emitidos') : t('Pagamento confirmado')}</h2>
         <p>{t('Bom proveito! Enviámos os ingressos com o código QR para o seu email.')}</p>
         {bilhetes.length > 0 && (
           <a className="botao botao--verde" target="_blank" rel="noopener noreferrer"
@@ -137,7 +142,7 @@ export function FluxoPagamento() {
         <p className={`pagamento__total${etapa === 'metodo' ? '' : ' pagamento__total--simples'}`}>{t('Total de Compra:')}{' '}<strong>{formatarKz(pagamento?.montante ?? totalEstimado, idioma)}</strong></p>
         {etapa === 'a-pagar' && pagamento && <p className="pagamento__metodo">{expressa ? 'Multicaixa Express' : t('Pagamento por referência')}</p>}
 
-        {etapa === 'metodo' && (
+        {etapa === 'metodo' && !gratis && (
           <>
             <h2>{t('Como deseja pagar?')}</h2>
             <fieldset className="metodos">
@@ -146,12 +151,12 @@ export function FluxoPagamento() {
                 <span>Multicaixa Express</span>
                 <input type="radio" name="metodo" checked={metodo === 'MULTICAIXA_EXPRESS'} onChange={() => setMetodo('MULTICAIXA_EXPRESS')} />
               </label>
-              <small>{t('Paga com o teu número: aprovas o pedido na app.')}</small>
+              <small>{t('Pague com o seu número: aprove o pedido na aplicação.')}</small>
               <label className={`metodo${metodo === 'REFERENCIA' ? ' metodo--activo' : ''}`}>
                 <span>{t('Pagamento por referência')}</span>
                 <input type="radio" name="metodo" checked={metodo === 'REFERENCIA'} onChange={() => setMetodo('REFERENCIA')} />
               </label>
-              <small>{t('Geramos uma referência para pagares num ATM, no Multicaixa Express ou no Internet Banking.')}</small>
+              <small>{t('Geramos uma referência para pagar num ATM, no Multicaixa Express ou no Internet Banking.')}</small>
             </fieldset>
           </>
         )}
@@ -159,7 +164,7 @@ export function FluxoPagamento() {
         {etapa === 'a-pagar' && pagamento && expressa && (
           <div className="pagamento__caixa">
             <span className="pagamento__pontos" aria-hidden="true"><i /><i /><i /></span>
-            <h2>{t('Aprova o pagamento no Multicaixa Express')}</h2>
+            <h2>{t('Aprove o pagamento no Multicaixa Express')}</h2>
             <p>{t('Enviámos um pedido de pagamento de {valor} para o número {telemovel}.', { valor: formatarKz(pagamento.montante, idioma), telemovel })}</p>
             <span className="pagamento__tempo">{t('Expira em {valor}', { valor: formatarTempo(restante) })}</span>
           </div>
@@ -189,15 +194,16 @@ export function FluxoPagamento() {
       <div>
         {etapa === 'metodo' && (
           <>
-            {metodo === 'MULTICAIXA_EXPRESS' && (
+            {!gratis && metodo === 'MULTICAIXA_EXPRESS' && (
               <label className="campo">
                 <span>{t('Número associado ao Multicaixa Express')}</span>
                 <input type="tel" inputMode="tel" placeholder={t('9XX XXX XXX')} value={telemovel} onChange={(e) => setTelemovel(e.target.value)} aria-invalid={!!erro} />
               </label>
             )}
+            <AceitarTermos marcado={aceita} aoMudar={(v) => { setAceita(v); setErro(''); }} />
             {erro && <em role="alert">{erro}</em>}
             <button type="button" className="botao botao--verde botao--largo" onClick={iniciar} disabled={aTrabalhar}>
-              {aTrabalhar ? t('A processar…') : t('Pagar')}
+              {aTrabalhar ? t('A processar…') : gratis ? t('Obter ingressos') : t('Pagar')}
             </button>
           </>
         )}

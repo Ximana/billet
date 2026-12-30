@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
+import { noIdioma, semIdioma } from '@/i18n/enderecos';
 import { useIdioma, useT } from '@/i18n/cliente';
 import { COOKIE_IDIOMA, IDIOMAS, NOMES_IDIOMAS, type Idioma } from '@/i18n/config';
 
@@ -36,7 +37,8 @@ export function SeletorIdioma() {
     document.cookie = `${COOKIE_IDIOMA}=${novo}; path=/; max-age=31536000; samesite=lax`;
     // Guarda a preferência na conta (se houver sessão), para os emails. Uma falha não impede a mudança.
     await fetch('/api/idioma', { method: 'POST' }).catch(() => null);
-    window.location.reload();
+    // Num endereço com prefixo (/en/…) é preciso mudar também o endereço.
+    window.location.assign(noIdioma(novo, semIdioma(window.location.pathname)) + window.location.search);
   }
 
   return (

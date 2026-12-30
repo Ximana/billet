@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import { seo } from '@/utilitarios/seo';
 import Link from 'next/link';
 import { Avatar } from '@/componentes/publicidade/Avatar';
 import { RedesInfluenciador } from '@/componentes/publicidade/RedesInfluenciador';
@@ -8,8 +9,8 @@ import { tradutor } from '@/i18n/traduzir';
 
 export const revalidate = 60;
 export async function generateMetadata({ params }: { params: Promise<{ idioma: string }> }): Promise<Metadata> {
-  const t = tradutor((await params).idioma);
-  return { title: t('Influenciadores'), description: t('Influenciadores disponíveis para divulgar o seu evento.') };
+  const { idioma } = await params; const t = tradutor(idioma);
+  return seo(idioma, '/publicitar/influenciadores', { titulo: t('Influenciadores'), descricao: t('Influenciadores disponíveis para divulgar o seu evento.') });
 }
 
 export default async function PaginaInfluenciadores({ params }: { params: Promise<{ idioma: string }> }) {

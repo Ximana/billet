@@ -1,5 +1,5 @@
 export type Formato = 'Presencial' | 'Online' | 'Híbrido';
-export type EstadoEvento = 'PENDENTE' | 'PUBLICADO' | 'RECUSADO' | 'ARQUIVADO';
+export type EstadoEvento = 'PENDENTE' | 'PUBLICADO' | 'RECUSADO' | 'ARQUIVADO' | 'CANCELADO';
 export type MetodoPagamento = 'MULTICAIXA_EXPRESS' | 'REFERENCIA';
 export type EstadoPagamento = 'PENDENTE' | 'CONFIRMADO' | 'FALHADO' | 'EXPIRADO' | 'CANCELADO';
 
@@ -41,6 +41,8 @@ export interface Organizador {
 
 /** Evento tal como é entregue ao front-end. `id` é o identificador público (slug). */
 export interface Evento {
+  /** A última sessão já acabou (hora de Luanda): não aceita compras. */
+  terminado: boolean;
   id: string;
   titulo: string;
   local: string;
@@ -95,6 +97,8 @@ export interface Categoria {
 
 /** Item do carrinho (guarda uma cópia dos dados para mostrar sem pedir ao servidor; o preço real é sempre recalculado no servidor). */
 export interface ItemCarrinho {
+  /** Máximo por compra deste tipo (carrinhos antigos não o têm). */
+  limite?: number;
   eventoId: string;
   tipoId: string;
   quantidade: number;
@@ -138,6 +142,8 @@ export interface Ingresso {
   tipoNome: string;
   origem: 'COMPRA' | 'OFERTA' | 'PORTA';
   usado: boolean;
+  anulado?: boolean;
+  podeReembolso?: boolean;
 }
 
 // ---------- Publicidade ----------

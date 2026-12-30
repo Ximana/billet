@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import { seo } from '@/utilitarios/seo';
 import Image from 'next/image';
 import Link from 'next/link';
 import { Suspense } from 'react';
@@ -10,8 +11,8 @@ import { existeImagemPublica } from '@/servidor/imagens';
 import { tradutor } from '@/i18n/traduzir';
 
 export async function generateMetadata({ params }: { params: Promise<{ idioma: string }> }): Promise<Metadata> {
-  const t = tradutor((await params).idioma);
-  return { title: t('Categorias') };
+  const { idioma } = await params; const t = tradutor(idioma);
+  return seo(idioma, '/categorias', { titulo: t('Categorias') });
 }
 
 async function ListaCategorias({ q, idioma }: { q: string; idioma: string }) {

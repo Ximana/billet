@@ -8,6 +8,7 @@ import { comprimirImagem } from '@/utilitarios/comprimirImagem';
 import { formatarKz } from '@/utilitarios/formatar';
 import { CACHE_MINIMO, COMISSAO_PERCENTAGEM } from '@/utilitarios/publicidade';
 import { useIdioma, useT } from '@/i18n/cliente';
+import { AvisoCondicoes } from '@/componentes/legal/AceitarTermos';
 
 export function FormularioInfluenciador({ perfil }: { perfil: InfluenciadorPerfil | null }) {
   const idioma = useIdioma(); const t = useT();
@@ -88,6 +89,7 @@ export function FormularioInfluenciador({ perfil }: { perfil: InfluenciadorPerfi
       </fieldset>
       {erroGeral && <em role="alert">{erroGeral}</em>}
       {guardado && <p className="pub-sucesso" role="status">{perfil ? t('Perfil guardado.') : t('Cadastro enviado! Vamos analisar o seu perfil e avisamos por email.')}</p>}
+      <AvisoCondicoes documento="influenciadores" />
       <button type="submit" className="botao botao--verde" disabled={aEnviar}>{aEnviar ? t('A guardar…') : perfil ? t('Guardar') : t('Enviar cadastro')}</button>
     </form>
   );

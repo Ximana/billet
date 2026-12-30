@@ -7,6 +7,7 @@ import { conflito, naoEncontrado } from '../erros';
 import { enviarEmail, modelos } from '../email';
 import { obterFornecedor, type EstadoExterno } from '../pagamentos/fornecedor';
 import { avisarNovasPropostas } from './campanhas';
+import { notificarDevolucao } from './notificacoes';
 
 const VALIDADE_MS = 30 * 60_000;
 
@@ -64,19 +65,23 @@ export async function iniciarPagamentoPublicidade(utilizadorId: string, dados: D
   }
 }
 
-/** Aplica o resultado do fornecedor (consulta ou webhook). Idempotente: só o primeiro «confirmado» tem efeitos. */
+/**
+ * Aplica o resultado do fornecedor. Idempotente: só o primeiro «confirmado» tem efeitos.
+ * Se o dinheiro já não tiver destino (campanha recusada, proposta cancelada, pago em duplicado), fica a reembolsar.
+ */
 export async function aplicarEstadoExternoPublicidade(pagamentoId: string, estado: EstadoExterno) {
   if (estado === 'PENDENTE') return;
-  const r = await bd.pagamentoPublicidade.updateMany({
-    where: { id: pagamentoId, estado: 'PENDENTE' },
-    data: estado === 'CONFIRMADO' ? { estado: 'CONFIRMADO', confirmadoEm: new Date() } : { estado: 'FALHADO' },
-  });
-  if (r.count === 0 || estado !== 'CONFIRMADO') return;
+  if (estado === 'FALHADO') {
+    await bd.pagamentoPublicidade.updateMany({ where: { id: pagamentoId, estado: 'PENDENTE' }, data: { estado: 'FALHADO' } });
+    return;
+  }
+  const r = await bd.pagamentoPublicidade.updateMany({ where: { id: pagamentoId, estado: { not: 'CONFIRMADO' } }, data: { estado: 'CONFIRMADO', confirmadoEm: new Date() } });
+  if (r.count === 0) return;
 
   const p = await bd.pagamentoPublicidade.findUniqueOrThrow({ where: { id: pagamentoId }, include: { campanha: { include: { dono: true } } } });
   if (p.tipo === 'SERVICO') {
     const mudou = await bd.campanha.updateMany({ where: { id: p.campanhaId, estado: 'AGUARDA_PAGAMENTO' }, data: { estado: 'EM_ANALISE' } });
-    if (mudou.count === 0) return;
+    if (mudou.count === 0) return devolver(p.id, p.campanha.dono, p.montante);
     await enviarEmail(p.campanha.dono.email, () => modelos.aviso({
       nome: p.campanha.dono.nome, assunto: `Pagamento recebido: ${p.campanha.titulo}`, titulo: 'Pagamento recebido',
       linhas: [`Recebemos ${formatarKz(p.montante)} pela publicidade de «${p.campanha.titulo}».`, 'A nossa equipa vai rever o anúncio e avisamos assim que estiver no ar.'],
@@ -84,8 +89,8 @@ export async function aplicarEstadoExternoPublicidade(pagamentoId: string, estad
     }));
     await avisarNovasPropostas(p.campanhaId);
   } else if (p.propostaId) {
-    const mudou = await bd.proposta.updateMany({ where: { id: p.propostaId, estado: 'ACEITE' }, data: { estado: 'PAGA' } });
-    if (mudou.count === 0) return;
+    const mudou = await bd.proposta.updateMany({ where: { id: p.propostaId, estado: 'ACEITE', campanha: { estado: { in: ['EM_ANALISE', 'ACTIVA'] } } }, data: { estado: 'PAGA' } });
+    if (mudou.count === 0) return devolver(p.id, p.campanha.dono, p.montante);
     const prop = await bd.proposta.findUniqueOrThrow({ where: { id: p.propostaId }, include: { influenciador: { include: { utilizador: true } } } });
     const alvos = [
       { nome: p.campanha.dono.nome, email: p.campanha.dono.email, linha: `O cachê de ${formatarKz(p.montante)} para ${prop.influenciador.nomeArtistico} foi pago. A divulgação pode avançar.` },
@@ -97,12 +102,15 @@ export async function aplicarEstadoExternoPublicidade(pagamentoId: string, estad
   }
 }
 
+async function devolver(pagamentoId: string, dono: { nome: string; email: string }, montante: number) {
+  await bd.pagamentoPublicidade.update({ where: { id: pagamentoId }, data: { reembolsoPedidoEm: new Date() } });
+  await notificarDevolucao(dono, montante);
+}
+
 /** Devolve `false` se a referência não for de publicidade (para o webhook tentar os pagamentos de ingressos). */
 export async function aplicarWebhookPublicidade(referenciaExterna: string, estado: EstadoExterno): Promise<boolean> {
   const p = await bd.pagamentoPublicidade.findUnique({ where: { referenciaExterna } });
   if (!p) return false;
-  // Um pagamento confirmado tardiamente (já expirado) também deve ser honrado: o dinheiro foi cobrado.
-  if (p.estado === 'EXPIRADO' && estado === 'CONFIRMADO') await bd.pagamentoPublicidade.update({ where: { id: p.id }, data: { estado: 'PENDENTE' } });
   await aplicarEstadoExternoPublicidade(p.id, estado);
   return true;
 }

@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { ip, lerJson, manipulador } from '@/servidor/http';
-import { limitar } from '@/servidor/limitador';
+import { limitarEmMemoria } from '@/servidor/limitador';
 
 const esquema = z.object({
   nome: z.enum(['LCP', 'INP', 'CLS', 'FCP', 'TTFB', 'FID']),
@@ -11,7 +11,7 @@ const esquema = z.object({
 
 /** Regista as métricas em JSON numa linha (fácil de recolher e pesquisar nos logs). */
 export const POST = manipulador(async (req) => {
-  limitar(`metricas:${ip(req)}`, 60, 60_000);
+  limitarEmMemoria(`metricas:${ip(req)}`, 60, 60_000);
   const m = esquema.parse(await lerJson(req));
   console.info(JSON.stringify({ tipo: 'web-vital', ...m }));
   return new Response(null, { status: 204 });

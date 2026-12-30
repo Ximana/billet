@@ -1,5 +1,7 @@
 # 06 — Implantação no Vercel (passo a passo)
 
+> **Venda real de ingressos:** o plano Hobby do Vercel só permite uso pessoal ou não comercial. Antes de vender, leia `21-fase-6.md`.
+
 Stack 100 % gratuita: **GitHub → Vercel (Hobby)**, **Neon** (PostgreSQL), **Cloudinary** (imagens), **Brevo** (emails), **cron-job.org** (tarefas por minuto).
 
 > Para actualizações depois do primeiro deploy, veja o [doc 07](07-fluxo-de-actualizacao.md).

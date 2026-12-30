@@ -1,0 +1,63 @@
+name: Cópia da base de dados
+
+# Precisa de dois segredos no repositório (Settings → Secrets and variables → Actions):
+#   COPIA_URL      ligação DIRECTA do Neon (sem «-pooler»)
+#   COPIA_SEGREDO  frase longa que cifra a cópia (guarde-a também fora do GitHub)
+on:
+  schedule:
+    - cron: '17 2 * * *' # todos os dias, 03h17 em Luanda
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  copiar:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:18-alpine
+        env:
+          POSTGRES_PASSWORD: ensaio
+          POSTGRES_DB: ensaio
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      COPIA_URL: ${{ secrets.COPIA_URL }}
+      COPIA_SEGREDO: ${{ secrets.COPIA_SEGREDO }}
+    steps:
+      - name: Verificar segredos
+        id: segredos
+        run: |
+          if [ -z "$COPIA_URL" ] || [ -z "$COPIA_SEGREDO" ]; then
+            echo "::warning::Cópia de segurança NÃO feita: faltam os segredos COPIA_URL e COPIA_SEGREDO."
+          else
+            echo "ok=sim" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/checkout@v4
+        if: steps.segredos.outputs.ok
+      - name: Instalar o cliente PostgreSQL
+        if: steps.segredos.outputs.ok
+        run: |
+          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
+          sudo apt-get install -y postgresql-client-18
+          echo /usr/lib/postgresql/18/bin >> "$GITHUB_PATH"
+      - name: Copiar
+        if: steps.segredos.outputs.ok
+        run: bash scripts/copia.sh billet.dump.gpg
+      - name: Ensaiar a reposição
+        if: steps.segredos.outputs.ok
+        run: bash scripts/repor.sh billet.dump.gpg
+        env:
+          REPOR_URL: postgresql://postgres:ensaio@localhost:5432/ensaio
+      - uses: actions/upload-artifact@v4
+        if: steps.segredos.outputs.ok
+        with:
+          name: copia-base-de-dados
+          path: billet.dump.gpg
+          retention-days: 30
+          if-no-files-found: error

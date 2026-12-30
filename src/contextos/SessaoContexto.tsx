@@ -5,13 +5,14 @@ import { pedirApi } from '@/servicos/api';
 import type { Utilizador } from '@/tipos';
 import { COOKIE_PISTA, lerCookie, lerPista } from '@/utilitarios/pista';
 
-interface DadosRegisto { nome: string; email: string; contacto: string; palavraPasse: string }
+interface DadosRegisto { nome: string; email: string; contacto: string; palavraPasse: string; aceitaTermos: boolean }
 
 interface ValorSessao {
   utilizador: Utilizador | null;
   /** false até o navegador ler a sessão: o cabeçalho mostra um espaço reservado em vez de «Entrar» (sem saltos). */
   pronta: boolean;
-  entrar: (email: string, palavraPasse: string) => Promise<void>;
+  /** Devolve `precisaCodigo` quando falta o segundo factor (administradores). */
+  entrar: (email: string, palavraPasse: string, codigo?: string) => Promise<{ precisaCodigo: boolean }>;
   registar: (dados: DadosRegisto) => Promise<void>;
   sair: () => Promise<void>;
   /** Volta a pedir o estado ao servidor (ex.: depois de confirmar o email). */
@@ -40,8 +41,11 @@ export function ProvedorSessao({ children }: { children: ReactNode }) {
     return () => { activo = false; };
   }, []);
 
-  const entrar = useCallback(async (email: string, palavraPasse: string) => {
-    setUtilizador(await pedirApi<Utilizador>('/api/auth/entrar', { metodo: 'POST', corpo: { email, palavraPasse } }));
+  const entrar = useCallback(async (email: string, palavraPasse: string, codigo?: string) => {
+    const r = await pedirApi<Utilizador | { precisaCodigo: true }>('/api/auth/entrar', { metodo: 'POST', corpo: { email, palavraPasse, codigo } });
+    if ('precisaCodigo' in r) return { precisaCodigo: true };
+    setUtilizador(r);
+    return { precisaCodigo: false };
   }, []);
   const registar = useCallback(async (dados: DadosRegisto) => {
     setUtilizador(await pedirApi<Utilizador>('/api/auth/registar', { metodo: 'POST', corpo: dados }));

@@ -22,6 +22,7 @@ enum EstadoEvento {
   PUBLICADO
   RECUSADO
   ARQUIVADO
+  CANCELADO
 }
 /// REEMBOLSAR: pagamento confirmado depois de expirar a reserva e sem lugares livres (revisão manual).
 /// REEMBOLSADO: reembolso concluído pela administração.
@@ -72,6 +73,9 @@ model Utilizador {
   emailVerificadoEm DateTime?
   /// Idioma preferido (pt-AO, pt-PT ou en), usado nos emails.
   idioma           String    @default("pt-AO")
+  /// Preenchido quando a administração confirma a identidade (obrigatório antes do primeiro repasse).
+  identidadeVerificadaEm DateTime?
+  repasses         Repasse[]
   verificacoes     VerificacaoEmail[]
   redefinicoes     RedefinicaoPalavraPasse[]
   eventos          Evento[]
@@ -80,6 +84,13 @@ model Utilizador {
   campanhas        Campanha[]
   influenciador    Influenciador?
   espacos          Espaco[]
+  codigoAcesso     CodigoAcesso?
+  eliminadoEm      DateTime?
+  termosVersao     String?
+  termosAceitesEm  DateTime?
+  favoritos        String[]  @default([])
+  carrinho         Json?
+  alteracoesEmail  AlteracaoEmail[]
 }
 
 model Categoria {
@@ -128,6 +139,13 @@ model Evento {
   tiposIngresso      TipoIngresso[]
   sessoes            SessaoEvento[]
   ingressos          Ingresso[]
+  repasses           Repasse[]
+  motivoCancelamento String?
+  /// Data ou local alterados depois de haver ingressos: quem comprou antes pode pedir reembolso.
+  alteradoEm         DateTime?
+  /// Alteração importante a um evento publicado, à espera de aprovação.
+  alteracaoPendente  Json?
+  devolucoes         Devolucao[]
 
   @@index([estado, dataInicio])
   @@index([estado, categoriaId, dataInicio])
@@ -189,9 +207,12 @@ model Pedido {
   porta             Boolean @default(false)
   emailComprador    String?
   contactoComprador String?
+  termosVersao      String?
+  termosAceitesEm   DateTime?
   itens        ItemPedido[]
   pagamentos   Pagamento[]
   ingressos    Ingresso[]
+  devolucoes   Devolucao[]
 
   @@index([estado, expiraEm])
   @@index([utilizadorId])
@@ -205,9 +226,17 @@ model ItemPedido {
   tipoIngressoId String
   quantidade     Int
   precoUnitario  Int
+  /// Percentagem da Billet sobre este item, fixada no momento da compra.
+  comissaoPercentagem Int  @default(0)
+  /// Preenchido quando o valor é transferido para o organizador.
+  repasse        Repasse?  @relation(fields: [repasseId], references: [id])
+  repasseId      String?
+  /// Ingressos deste item já anulados com reembolso.
+  devolvidos     Int      @default(0)
 
   @@index([pedidoId])
   @@index([tipoIngressoId])
+  @@index([repasseId])
 }
 
 model Pagamento {
@@ -222,6 +251,9 @@ model Pagamento {
   referencia       String?
   referenciaExterna String?        @unique
   expiraEm         DateTime
+  /// Dinheiro recebido sem contrapartida (duplicado, tardio, campanha recusada): a devolver.
+  reembolsoPedidoEm DateTime?
+  reembolsadoEm     DateTime?
   confirmadoEm     DateTime?
   criadoEm         DateTime        @default(now())
 
@@ -239,14 +271,20 @@ model Ingresso {
   utilizadorId      String?
   /// Preenchido nas ofertas a pessoas ainda sem conta; reivindicado no registo.
   emailDestinatario String?
+  /// Nas ofertas: o organizador que as fez.
+  oferecidoPorId    String?
   pedido            Pedido?        @relation(fields: [pedidoId], references: [id])
   pedidoId          String?
   origem            OrigemIngresso @default(COMPRA)
   usadoEm           DateTime?
   criadoEm          DateTime       @default(now())
+  anuladoEm         DateTime?
+  anulacaoMotivo    String?
+  entradas          EntradaIngresso[]
 
   @@index([utilizadorId, criadoEm])
   @@index([emailDestinatario])
+  @@index([oferecidoPorId, criadoEm])
   @@index([eventoId])
   @@index([pedidoId])
 }
@@ -455,6 +493,9 @@ model PagamentoPublicidade {
   referencia        String?
   referenciaExterna String?                  @unique
   expiraEm          DateTime
+  /// Dinheiro recebido sem contrapartida (duplicado, tardio, campanha recusada): a devolver.
+  reembolsoPedidoEm DateTime?
+  reembolsadoEm     DateTime?
   confirmadoEm      DateTime?
   criadoEm          DateTime                 @default(now())
 
@@ -491,4 +532,97 @@ model Espaco {
 
   @@index([estado, provincia])
   @@index([donoId])
+}
+
+/// Contadores do limitador de pedidos, partilhados entre instâncias.
+model Limite {
+  chave    String   @id
+  contagem Int
+  expiraEm DateTime
+
+  @@index([expiraEm])
+}
+
+/// Segundo factor dos administradores: código de uso único enviado por email.
+model CodigoAcesso {
+  utilizador   Utilizador @relation(fields: [utilizadorId], references: [id], onDelete: Cascade)
+  utilizadorId String     @id
+  codigoHash   String
+  expiraEm     DateTime
+  tentativas   Int        @default(0)
+}
+
+/// Transferência feita pela Billet a um organizador (vendas menos comissão).
+model Repasse {
+  id            String       @id @default(cuid())
+  evento        Evento       @relation(fields: [eventoId], references: [id])
+  eventoId      String
+  organizador   Utilizador   @relation(fields: [organizadorId], references: [id])
+  organizadorId String
+  bruto         Int
+  comissao      Int
+  liquido       Int
+  iban          String
+  comprovativo  String
+  pagoEm        DateTime     @default(now())
+  itens         ItemPedido[]
+
+  @@index([eventoId])
+  @@index([organizadorId])
+}
+
+/// Valor a devolver por ingressos anulados (cancelamento, adiamento ou decisão da administração).
+model Devolucao {
+  id            String    @id @default(cuid())
+  pedido        Pedido    @relation(fields: [pedidoId], references: [id])
+  pedidoId      String
+  evento        Evento    @relation(fields: [eventoId], references: [id])
+  eventoId      String
+  nome          String
+  email         String?
+  contacto      String?
+  montante      Int
+  motivo        String
+  criadoEm      DateTime  @default(now())
+  reembolsadoEm DateTime?
+
+  @@index([reembolsadoEm])
+}
+
+model EntradaIngresso {
+  ingresso   Ingresso @relation(fields: [ingressoId], references: [id], onDelete: Cascade)
+  ingressoId String
+  /// Dia da entrada (AAAA-MM-DD, hora de Luanda): uma entrada por dia.
+  dia        String
+  criadoEm   DateTime @default(now())
+
+  @@id([ingressoId, dia])
+}
+
+model RegistoAccao {
+  id         String   @id @default(cuid())
+  actorId    String
+  actorEmail String
+  accao      String
+  alvo       String
+  detalhe    String?
+  criadoEm   DateTime @default(now())
+
+  @@index([criadoEm])
+}
+
+model AlteracaoEmail {
+  id           String     @id @default(cuid())
+  utilizador   Utilizador @relation(fields: [utilizadorId], references: [id], onDelete: Cascade)
+  utilizadorId String
+  novoEmail    String
+  tokenHash    String     @unique
+  expiraEm     DateTime
+  usadoEm      DateTime?
+}
+
+/// Última vez que uma tarefa correu bem (ver /api/saude).
+model Sinal {
+  chave String   @id
+  em    DateTime
 }

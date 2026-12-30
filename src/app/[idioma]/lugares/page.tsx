@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import { seo } from '@/utilitarios/seo';
 import Link from 'next/link';
 import { CartaoEspaco } from '@/componentes/lugares/CartaoEspaco';
 import { listarEspacos } from '@/servidor/servicos/espacos';
@@ -6,8 +7,8 @@ import { PROVINCIAS, TIPOS_ESPACO } from '@/utilitarios/espacos';
 import { tradutor } from '@/i18n/traduzir';
 
 export async function generateMetadata({ params }: { params: Promise<{ idioma: string }> }): Promise<Metadata> {
-  const t = tradutor((await params).idioma);
-  return { title: t('Lugares para evento'), description: t('Encontre o espaço ideal para o seu evento: salões, auditórios, hotéis, jardins e mais.') };
+  const { idioma } = await params; const t = tradutor(idioma);
+  return seo(idioma, '/lugares', { titulo: t('Lugares para evento'), descricao: t('Encontre o espaço ideal para o seu evento: salões, auditórios, hotéis, jardins e mais.') });
 }
 
 type Pesquisa = { q?: string; provincia?: string; tipo?: string; capacidade?: string; preco?: string };
@@ -37,7 +38,7 @@ export default async function PaginaLugares({ params, searchParams }: { searchPa
       {espacos.length === 0 ? (
         <p className="vazio">{filtrado ? t('Nenhum espaço corresponde à sua pesquisa.') : t('Ainda não há espaços publicados.')} <Link href="/lugares/cadastrar">{t('Cadastre o seu espaço')}</Link></p>
       ) : (
-        <div className="grelha-eventos">{espacos.map((e, i) => <CartaoEspaco key={e.id} espaco={e} prioridade={i < 6} />)}</div>
+        <><h2 className="so-leitores">{t('Lugares para evento')}</h2><div className="grelha-eventos">{espacos.map((e, i) => <CartaoEspaco key={e.id} espaco={e} prioridade={i < 6} />)}</div></>
       )}
     </section>
   );

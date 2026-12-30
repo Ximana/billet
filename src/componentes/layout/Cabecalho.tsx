@@ -1,12 +1,12 @@
 'use client';
 
 import Link from 'next/link';
+import { semIdioma } from '@/i18n/enderecos';
 import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { useCarrinho } from '@/contextos/CarrinhoContexto';
 import { useSessao } from '@/contextos/SessaoContexto';
 import { useT } from '@/i18n/cliente';
-import { IDIOMAS } from '@/i18n/config';
 import { SeletorIdioma } from './SeletorIdioma';
 import { IconeCarrinho, IconeFechar, IconeMenu, IconeUtilizador } from '@/componentes/ui/Icones';
 import { Logo } from '@/componentes/ui/Logo';
@@ -25,7 +25,7 @@ const LARGURA_MOBILE = 860;
 
 export function Cabecalho() {
   // No servidor o caminho traz o prefixo interno do idioma (ver middleware); no navegador não.
-  const caminho = usePathname().replace(new RegExp(`^/(${IDIOMAS.join('|')})(?=/|$)`), '') || '/';
+  const caminho = semIdioma(usePathname());
   const t = useT();
   const router = useRouter();
   const { quantidadeTotal, carregado } = useCarrinho();
@@ -132,6 +132,7 @@ export function Cabecalho() {
               {contaAberta && (
                 // Qualquer clique num item (ligação ou botão) fecha o menu.
                 <div className="conta-menu__lista" role="menu" onClick={() => setContaAberta(false)}>
+                  <Link href="/conta" role="menuitem">{t('A minha conta')}</Link>
                   <Link href="/meus-ingressos" role="menuitem">{t('Meus ingressos')}</Link>
                   <Link href="/favoritos" role="menuitem">{t('Favoritos')}</Link>
                   <Link href="/vender/gerir" role="menuitem">{t('Gerir eventos')}</Link>

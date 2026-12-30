@@ -67,7 +67,7 @@ Regras para migrações seguras em produção:
 
 ## Semente (`prisma/semente.ts`)
 
-`npm run bd:semente` usa `upsert`, é **idempotente** e pode correr várias vezes. Cria categorias, eventos demo (com as imagens em `public/imagens/eventos`) e contas. Para evitar contas demo em produção real, não a corra num ambiente com dados reais, ou apague/altere as contas depois.
+`npm run bd:semente` usa `upsert`, é **idempotente** e pode correr várias vezes. Cria categorias, eventos demo (com as imagens em `public/imagens/eventos`) e contas. Recusa-se a correr numa base de dados que não seja local. Em produção use `npm run bd:categorias`, que só cria as categorias.
 
 ## Índices
 

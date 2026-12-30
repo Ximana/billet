@@ -1,3 +1,6 @@
+export const POR_PAGINA_ADMIN = 30;
+export const totalPaginas = (n: number, porPagina = POR_PAGINA_ADMIN) => Math.max(Math.ceil(n / porPagina), 1);
+
 /** Números de página a mostrar à volta da actual (por omissão, no máximo 5). */
 export function intervaloPaginas(pagina: number, paginas: number, janela = 5): number[] {
   const tamanho = Math.min(janela, paginas);

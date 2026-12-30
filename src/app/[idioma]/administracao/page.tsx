@@ -35,7 +35,7 @@ export default async function PaginaResumoAdmin({ params }: { params: Promise<{ 
       ) : (
         <div className="tabela-rolavel">
           <table className="tabela">
-            <thead><tr><th>{t('Evento')}</th><th>{t('Organizador')}</th><th>{t('Submetido em')}</th><th /></tr></thead>
+            <thead><tr><th>{t('Evento')}</th><th>{t('Organizador')}</th><th>{t('Submetido em')}</th><th><span className="so-leitores">{t('Acção')}</span></th></tr></thead>
             <tbody>
               {pendentes.slice(0, 8).map(({ evento, dono, criadoEm }) => (
                 <tr key={evento.id}>

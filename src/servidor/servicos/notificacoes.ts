@@ -37,3 +37,12 @@ export async function notificarReembolsoPendente(pedidoId: string) {
     console.error('[notificacoes] reembolso pendente', e);
   }
 }
+
+/** Aviso de que um valor recebido vai ser devolvido (pagamento em duplicado ou sem contrapartida). */
+export async function notificarDevolucao(u: { nome: string; email: string }, montante: number) {
+  try {
+    await enviarEmail(u.email, () => modelos.devolucao({ nome: u.nome, total: montante }));
+  } catch (e) {
+    console.error('[notificacoes] devolução', e);
+  }
+}

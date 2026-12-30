@@ -175,6 +175,9 @@ describe('negociação com o influenciador', () => {
     const { comissao, influenciador } = repartirCache(40000);
     expect(repasses[0]).toMatchObject({ cache: 40000, comissao, aRepassar: influenciador });
 
+    // Sem aprovar a campanha não há repasse.
+    expect((await erroDeAsync(marcarRepasse(proposta.id))).estado).toBe(409);
+    await decidirCampanha(proposta.campanhaId, 'ACTIVA');
     await marcarRepasse(proposta.id);
     expect((await erroDeAsync(marcarRepasse(proposta.id))).estado).toBe(409);
     expect((await erroDeAsync(accaoProposta(proposta.id, publicitador.id, { accao: 'CANCELAR' }))).estado).toBe(409);
@@ -185,5 +188,23 @@ describe('negociação com o influenciador', () => {
     const c = await criarCampanha(publicitador.id, await dadosCampanha({ influenciadores: [{ id: influenciadorId }] }), imagemPng());
     const e = await erroDeAsync(adicionarPropostas(c.id, publicitador.id, [{ id: influenciadorId }]));
     expect([409, 422]).toContain(e.estado);
+  });
+});
+
+describe('campanha recusada com dinheiro pago', () => {
+  it('pacote e cachê ficam a reembolsar e saem dos repasses', async () => {
+    await decidirInfluenciador(influenciadorId, 'APROVADO');
+    const c = await criarCampanha(publicitador.id, await dadosCampanha({ influenciadores: [{ id: influenciadorId }] }), imagemPng());
+    await pagarServico(c.id);
+    const proposta = await bd.proposta.findFirstOrThrow({ where: { campanhaId: c.id } });
+    await accaoProposta(proposta.id, artista.id, { accao: 'ACEITAR' });
+    const pag = await iniciarPagamentoPublicidade(publicitador.id, { alvo: 'PROPOSTA', id: proposta.id, metodo: 'REFERENCIA' });
+    await aplicarWebhook((await bd.pagamentoPublicidade.findUniqueOrThrow({ where: { id: pag.id } })).referenciaExterna!, 'CONFIRMADO');
+
+    await decidirCampanha(c.id, 'RECUSADA', 'Conteúdo não permitido.');
+
+    expect((await bd.pagamentoPublicidade.findMany({ where: { campanhaId: c.id, reembolsoPedidoEm: { not: null } } }))).toHaveLength(2);
+    expect(await listarRepasses()).toHaveLength(0);
+    expect((await bd.proposta.findUniqueOrThrow({ where: { id: proposta.id } })).estado).toBe('CANCELADA');
   });
 });

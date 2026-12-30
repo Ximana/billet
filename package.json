@@ -16,8 +16,16 @@
     "bd:migrar": "prisma migrate dev",
     "bd:implantar": "prisma migrate deploy",
     "bd:semente": "prisma db seed",
+    "bd:categorias": "tsx prisma/semente.ts --so-categorias",
+    "conta": "tsx scripts/conta.ts",
     "bd:estudio": "prisma studio",
-    "imagens:migrar": "tsx --env-file=.env scripts/migrar-imagens.ts"
+    "imagens:migrar": "tsx --env-file=.env scripts/migrar-imagens.ts",
+    "email:teste": "tsx --env-file=.env scripts/email-teste.ts",
+    "dns": "tsx scripts/verificar-dns.ts",
+    "carga": "tsx scripts/carga.ts",
+    "test:e2e": "playwright test",
+    "dados:teste": "tsx --env-file=.env scripts/dados-teste.ts",
+    "emails": "tsx --env-file=.env scripts/ver-emails.ts"
   },
   "prisma": {
     "seed": "tsx prisma/semente.ts"
@@ -28,16 +36,17 @@
     "cloudinary": "^2.5.1",
     "jose": "^5.9.6",
     "jsqr": "^1.4.0",
-    "next": "^15.1.0",
-    "nodemailer": "^6.9.16",
+    "next": "^15.5.31",
+    "nodemailer": "^11.1.0",
     "qrcode": "^1.5.4",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
     "server-only": "^0.0.1",
-    "sharp": "^0.33.5",
-    "zod": "^3.24.0"
+    "sharp": "^0.35.6",
+    "zod": "^4.6.6"
   },
   "devDependencies": {
+    "@playwright/test": "^1.63.0",
     "@types/bcryptjs": "^2.4.6",
     "@types/node": "^22.0.0",
     "@types/nodemailer": "^6.4.17",
@@ -51,5 +60,10 @@
     "typescript": "^5.6.0",
     "vite": "^5.4.11",
     "vitest": "^2.1.8"
+  },
+  "overrides": {
+    "postcss": "^8.5.23",
+    "deepmerge-ts": "^8.0.0",
+    "effect": "^3.22.1"
   }
 }

@@ -6,6 +6,7 @@ import { ErroAplicacao, conflito } from '../erros';
 import { HASH_FICTICIO, gerarHash, verificarPalavraPasse } from '../autenticacao/palavraPasse';
 import { enviarEmail, ligacao, modelos } from '../email';
 import { idiomaActual, idiomaEscolhido } from '@/i18n/servidor';
+import { VERSAO_TERMOS } from '@/config/empresa';
 
 type Linha = { id: string; nome: string; email: string; contacto: string | null; papel: 'UTILIZADOR' | 'ADMIN'; emailVerificadoEm: Date | null };
 const paraUtilizador = (u: Linha): Utilizador => ({
@@ -31,7 +32,7 @@ export async function registarUtilizador(d: { nome: string; email: string; conta
     throw conflito('Este email já está registado.');
   }
   const u = await bd.utilizador.create({
-    data: { nome: d.nome, email: d.email, contacto: d.contacto, palavraPasseHash: await gerarHash(d.palavraPasse), idioma: await idiomaActual() },
+    data: { nome: d.nome, email: d.email, contacto: d.contacto, palavraPasseHash: await gerarHash(d.palavraPasse), idioma: await idiomaActual(), termosVersao: VERSAO_TERMOS, termosAceitesEm: new Date() },
   });
   await enviarVerificacao(u);
   return paraUtilizador(u);

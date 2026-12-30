@@ -16,6 +16,8 @@ export interface DadosPagamento {
  * Para integrar o fornecedor real, criar outra implementação e escolhê-la em `obterFornecedor`.
  */
 export interface FornecedorPagamento {
+  /** `true` se `consultar` reflecte o que o cliente pagou de facto, mesmo depois de o pagamento ser cancelado ou expirar. */
+  reconciliavel: boolean;
   iniciarExpress(dados: DadosPagamento, telemovel: string): Promise<{ referenciaExterna: string }>;
   gerarReferencia(dados: DadosPagamento): Promise<{ referenciaExterna: string; entidade: string; referencia: string }>;
   consultar(referenciaExterna: string, criadoEm: Date): Promise<EstadoExterno>;

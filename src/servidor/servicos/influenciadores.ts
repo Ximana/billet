@@ -1,4 +1,5 @@
 import 'server-only';
+import { POR_PAGINA_ADMIN, totalPaginas } from '@/utilitarios/paginacao';
 import type { Influenciador as InfluenciadorBD } from '@prisma/client';
 import type { EstadoInfluenciador, InfluenciadorPerfil, InfluenciadorPublico } from '@/tipos';
 import { limparPerfil } from '@/utilitarios/publicidade';
@@ -42,7 +43,8 @@ export async function guardarPerfil(utilizadorId: string, d: DadosInfluenciador,
   let gravado: InfluenciadorBD;
   try {
     gravado = existente
-      ? await bd.influenciador.update({ where: { id: existente.id }, data: { ...campos, ...(existente.estado === 'RECUSADO' && { estado: 'PENDENTE', motivoRecusa: null }) } })
+      ? await bd.influenciador.update({ where: { id: existente.id }, data: { ...campos, ...((existente.estado === 'RECUSADO' || (existente.estado === 'APROVADO' && (d.nomeArtistico !== existente.nomeArtistico || d.descricao !== existente.descricao || !!novaFoto)))
+          && { estado: 'PENDENTE', motivoRecusa: null }) } })
       : await bd.influenciador.create({ data: { ...campos, utilizadorId } });
   } catch (e) {
     if (novaFoto) await apagarFicheiros([novaFoto]);
@@ -63,8 +65,10 @@ export async function guardarPerfil(utilizadorId: string, d: DadosInfluenciador,
 // ---------- administração ----------
 export interface InfluenciadorAdmin extends InfluenciadorPerfil { utilizador: { nome: string; email: string; contacto?: string }; criadoEm: string }
 
-export async function listarInfluenciadoresAdmin(estado?: EstadoInfluenciador): Promise<InfluenciadorAdmin[]> {
-  const l = await bd.influenciador.findMany({ where: estado ? { estado } : undefined, include: { utilizador: true }, orderBy: { criadoEm: 'desc' }, take: 200 });
+export const paginasInfluenciadores = async (estado?: EstadoInfluenciador) => totalPaginas(await bd.influenciador.count({ where: estado ? { estado } : undefined }));
+
+export async function listarInfluenciadoresAdmin(estado?: EstadoInfluenciador, pagina = 1): Promise<InfluenciadorAdmin[]> {
+  const l = await bd.influenciador.findMany({ where: estado ? { estado } : undefined, include: { utilizador: true }, orderBy: { criadoEm: 'desc' }, skip: (pagina - 1) * POR_PAGINA_ADMIN, take: POR_PAGINA_ADMIN });
   return l.map((i) => ({
     ...paraPerfil(i), criadoEm: i.criadoEm.toISOString(),
     utilizador: { nome: i.utilizador.nome, email: i.utilizador.email, contacto: i.utilizador.contacto ?? undefined },
@@ -83,7 +87,7 @@ export async function decidirInfluenciador(id: string, decisao: 'APROVADO' | 'RE
     titulo: aprovado ? 'Perfil aprovado' : decisao === 'SUSPENSO' ? 'Perfil suspenso' : 'Perfil não aprovado',
     linhas: aprovado
       ? ['O seu perfil já está visível para quem quer publicitar eventos. Quando receber uma proposta, avisamos por email.']
-      : [`O seu perfil de influenciador ficou como «${decisao === 'SUSPENSO' ? 'suspenso' : 'não aprovado'}».`, `Motivo: ${motivo ?? 'não indicado'}.`],
+      : [decisao === 'SUSPENSO' ? 'O seu perfil de influenciador ficou suspenso.' : 'O seu perfil de influenciador não foi aprovado.', `Motivo: ${motivo ?? 'não indicado'}.`],
     accao: { rotulo: 'Ver o meu perfil', caminho: '/publicitar/influenciador' },
   }));
 }

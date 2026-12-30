@@ -15,14 +15,14 @@ export function CompraIngressos({ evento }: { evento: Evento }) {
   const { adicionar, definirCompraDirecta } = useCarrinho();
   const [quantidades, setQuantidades] = useState<Record<string, number>>({});
   const [adicionado, setAdicionado] = useState(false);
-  const encerrado = evento.vendasEncerradas;
+  const encerrado = evento.vendasEncerradas || evento.terminado;
 
   const itens: ItemCarrinho[] = useMemo(
     () => evento.ingressos
       .filter((t) => (quantidades[t.id] ?? 0) > 0)
       .map((t) => ({
         eventoId: evento.id, tipoId: t.id, quantidade: quantidades[t.id], titulo: evento.titulo, tipoNome: t.nome,
-        preco: t.preco, periodo: formatarPeriodoCurto(evento.dataInicio, evento.dataFim, idioma), local: evento.local, dataInicio: evento.dataInicio, dataFim: evento.dataFim,
+        preco: t.preco, limite: t.limiteCompra, periodo: formatarPeriodoCurto(evento.dataInicio, evento.dataFim, idioma), local: evento.local, dataInicio: evento.dataInicio, dataFim: evento.dataFim,
       })),
     [evento, quantidades, idioma],
   );
@@ -38,7 +38,7 @@ export function CompraIngressos({ evento }: { evento: Evento }) {
     <section className="compra" aria-labelledby="titulo-ingressos">
       <h2 id="titulo-ingressos">{tr('Ingressos')}</h2>
 
-      {encerrado && <p className="aviso">{tr('As vendas deste evento foram encerradas.')}</p>}
+      {encerrado && <p className="aviso">{evento.terminado ? tr('Este evento já terminou.') : tr('As vendas deste evento foram encerradas.')}</p>}
 
       {evento.ingressos.map((t) => (
         <div key={t.id} className="compra__tipo">

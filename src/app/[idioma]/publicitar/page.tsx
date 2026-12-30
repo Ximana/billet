@@ -1,15 +1,13 @@
 import type { Metadata } from 'next';
+import { seo } from '@/utilitarios/seo';
 import Link from 'next/link';
 import { COMISSAO_PERCENTAGEM, PACOTES } from '@/utilitarios/publicidade';
 import { formatarKz } from '@/utilitarios/formatar';
 import { tradutor } from '@/i18n/traduzir';
 
 export async function generateMetadata({ params }: { params: Promise<{ idioma: string }> }): Promise<Metadata> {
-  const t = tradutor((await params).idioma);
-  return {
-    title: t('Publicitar'),
-    description: t('Divulgue o seu evento no site e nas redes sociais da Billet, com influenciadores à sua escolha.'),
-  };
+  const { idioma } = await params; const t = tradutor(idioma);
+  return seo(idioma, '/publicitar', { titulo: t('Publicitar'), descricao: t('Divulgue o seu evento no site e nas redes sociais da Billet, com influenciadores à sua escolha.') });
 }
 
 const PASSOS = [

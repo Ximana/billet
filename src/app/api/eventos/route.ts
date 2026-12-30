@@ -1,5 +1,6 @@
 import { exigirUtilizadorVerificado } from '@/servidor/autenticacao/sessao';
-import { ErroAplicacao } from '@/servidor/erros';
+import { ErroAplicacao, proibido } from '@/servidor/erros';
+import { podeCriarEventos } from '@/servidor/piloto';
 import { resumosEmCache } from '@/servidor/cache/consultas';
 import { CACHE_PUBLICA, json, manipulador } from '@/servidor/http';
 import { lerPagina } from '@/utilitarios/paginacao';
@@ -23,6 +24,7 @@ export const GET = manipulador(async (req) => {
 /** Criação de evento: multipart com `dados` (JSON), `principal` (imagem) e `galeria` (0 a 7 ficheiros). */
 export const POST = manipulador(async (req) => {
   const utilizador = await exigirUtilizadorVerificado();
+  if (!podeCriarEventos(utilizador)) throw proibido('Estamos numa fase piloto: por agora, só organizadores convidados criam eventos.');
   const form = await req.formData();
   let bruto: unknown;
   try {

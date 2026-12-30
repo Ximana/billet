@@ -9,6 +9,7 @@ import { ErroApi, mensagemDeErro, pedirApi } from '@/servicos/api';
 import { comprimirImagem } from '@/utilitarios/comprimirImagem';
 import { COMODIDADES, MAX_IMAGENS_ESPACO, PRECO_MINIMO_ESPACO, PROVINCIAS, TIPOS_ESPACO } from '@/utilitarios/espacos';
 import { emailValido, telemovelValido } from '@/utilitarios/validacao';
+import { AvisoCondicoes } from '@/componentes/legal/AceitarTermos';
 import { useT } from '@/i18n/cliente';
 
 const VAZIO = { nome: '', tipo: '', descricao: '', provincia: '', cidade: '', endereco: '', capacidade: '', preco: '', contacto: '', email: '' };
@@ -169,10 +170,11 @@ export function FormularioEspaco({ espaco }: { espaco?: Espaco }) {
           {campo('contacto', tr('Telemóvel / WhatsApp'), { tipo: 'tel', modo: 'tel' })}
           {campo('email', 'Email', { tipo: 'email', modo: 'email' })}
         </div>
-        <small>{tr('Só utilizadores com conta confirmada veem estes contactos.')}</small>
+        <small>{tr('Só utilizadores com conta confirmada vêem estes contactos.')}</small>
       </fieldset>
 
       {erroGeral && <em role="alert">{erroGeral}</em>}
+      <AvisoCondicoes documento="espacos" />
       <button type="submit" className="botao botao--verde botao--largo" disabled={aEnviar}>
         {aEnviar ? tr('A guardar…') : espaco ? tr('Guardar alterações') : tr('Submeter para aprovação')}
       </button>

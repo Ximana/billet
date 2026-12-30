@@ -23,7 +23,7 @@ export default async function PaginaPesquisa({ params, searchParams }: { searchP
       </div>
       {/* A barra de pesquisa aparece logo; os resultados chegam por streaming. */}
       <Suspense key={`${q}|${n}`} fallback={<EsqueletoGrelha />}>
-        <ResultadosEventos termo={q || undefined} pagina={n} caminho="/pesquisa" vazio={t('Não encontrámos eventos. Experimente outro termo de pesquisa.')} />
+        <ResultadosEventos idioma={idioma} termo={q || undefined} pagina={n} caminho="/pesquisa" vazio={t('Não encontrámos eventos. Experimente outro termo de pesquisa.')} />
       </Suspense>
     </section>
   );

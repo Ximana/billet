@@ -6,6 +6,7 @@ Hoje só existe o fornecedor **simulado** (`src/servidor/pagamentos/simulado.ts`
 
 ```ts
 interface FornecedorPagamento {
+  reconciliavel: boolean; // true: `consultar` diz o que foi pago de facto, mesmo após cancelar/expirar
   iniciarExpress(dados: { pagamentoId; montante; descricao }, telemovel: string): Promise<{ referenciaExterna: string }>;
   gerarReferencia(dados): Promise<{ referenciaExterna: string; entidade: string; referencia: string }>;
   consultar(referenciaExterna: string, criadoEm: Date): Promise<'PENDENTE' | 'CONFIRMADO' | 'FALHADO'>;
@@ -29,8 +30,10 @@ interface FornecedorPagamento {
 ## Garantias que o fluxo já dá (não quebrar)
 
 - **Idempotência:** `aplicarEstadoExterno` só transita `PENDENTE → …` uma vez (`updateMany` condicional); webhooks repetidos são seguros.
-- **Pago tarde:** pagamento confirmado depois de expirar é honrado se houver lugares; senão pedido `REEMBOLSAR`.
-- **Um pagamento activo por pedido.**
+- **Nenhum pagamento se perde:** uma confirmação é aceite mesmo em pagamentos cancelados, expirados ou recusados. Termina em ingressos ou num registo de reembolso (administração → Reembolsos).
+- **Pagamento em duplicado:** o pedido é pago uma vez; os restantes ficam a reembolsar.
+- **Reconciliação:** a tarefa de manutenção consulta os pagamentos por confirmar dos últimos 7 dias (só se `reconciliavel`). No fornecedor real tem de ser `true`.
+- **Prazos:** `PAGAMENTOS_PRAZO_EXPRESS_MIN` e `PAGAMENTOS_PRAZO_REFERENCIA_MIN`. Gerar a referência no fornecedor com a mesma validade.
 - Confirmar sempre pelo servidor (webhook/consulta); **nunca** confiar no cliente.
 
 ## Reembolsos

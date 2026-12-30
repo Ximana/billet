@@ -6,12 +6,14 @@ import type { Categoria } from '@/tipos';
 import { IconeDescarregar } from '@/componentes/ui/Icones';
 import { MAX_SESSOES, MAX_TIPOS, PREDEFINIDOS, diaSeguinte } from '@/utilitarios/formularioEvento';
 import { comprimirImagem } from '@/utilitarios/comprimirImagem';
+import { MAX_PEDIDO, enviarVideos } from '@/utilitarios/enviarVideos';
 import { emailValido, ibanValido, telemovelValido } from '@/utilitarios/validacao';
 import { useSessao } from '@/contextos/SessaoContexto';
 import { ErroApi, mensagemDeErro, pedirApi } from '@/servicos/api';
 import { useT } from '@/i18n/cliente';
+import { AvisoCondicoes } from '@/componentes/legal/AceitarTermos';
 
-interface LinhaIngresso { nome: string; descricao: string; lugares: string; preco: string; limite: string }
+interface LinhaIngresso { id?: string; nome: string; descricao: string; lugares: string; preco: string; limite: string }
 interface LinhaSessao { data: string; horaInicio: string; horaFim: string; local: string; categoria: string; formato: string }
 
 const FORMATOS = ['Presencial', 'Online', 'Híbrido'] as const;
@@ -25,17 +27,27 @@ const novoIngresso = (nome = ''): LinhaIngresso => ({ nome, descricao: '', lugar
 const INGRESSOS_INICIAIS: LinhaIngresso[] = [novoIngresso('Normal'), novoIngresso('VIP')];
 const SESSOES_INICIAIS: LinhaSessao[] = [{ data: '', horaInicio: '', horaFim: '', local: '', categoria: '', formato: '' }];
 
-export function FormularioCriarEvento({ categorias }: { categorias: Categoria[] }) {
+export interface DadosEdicaoFormulario {
+  slug: string;
+  publicado: boolean;
+  imagem: string | null;
+  campos: typeof INICIAL;
+  ingressos: LinhaIngresso[];
+  sessoes: LinhaSessao[];
+}
+
+export function FormularioCriarEvento({ categorias, comissao, edicao }: { categorias: Categoria[]; comissao: number; edicao?: DadosEdicaoFormulario }) {
   const t = useT();
   const { utilizador } = useSessao();
-  const [campos, setCampos] = useState(INICIAL);
-  const [ingressos, setIngressos] = useState<LinhaIngresso[]>(INGRESSOS_INICIAIS);
-  const [sessoes, setSessoes] = useState<LinhaSessao[]>(SESSOES_INICIAIS);
+  const [campos, setCampos] = useState(edicao?.campos ?? INICIAL);
+  const [ingressos, setIngressos] = useState<LinhaIngresso[]>(edicao?.ingressos ?? INGRESSOS_INICIAIS);
+  const [sessoes, setSessoes] = useState<LinhaSessao[]>(edicao?.sessoes ?? SESSOES_INICIAIS);
   const [principal, setPrincipal] = useState<File | null>(null);
   const [previa, setPrevia] = useState<string | null>(null);
   const [galeria, setGaleria] = useState<File[]>([]);
   const [erros, setErros] = useState<Record<string, string>>({});
   const [submetido, setSubmetido] = useState(false);
+  const [pendente, setPendente] = useState(false);
   const [aEnviar, setAEnviar] = useState(false);
   const [erroGeral, setErroGeral] = useState('');
 
@@ -47,8 +59,8 @@ export function FormularioCriarEvento({ categorias }: { categorias: Categoria[] 
   }, [principal]);
 
   useEffect(() => {
-    if (utilizador) setCampos((c) => ({ ...c, email: c.email || utilizador.email, contacto: c.contacto || (utilizador.contacto ?? '') }));
-  }, [utilizador]);
+    if (utilizador && !edicao) setCampos((c) => ({ ...c, email: c.email || utilizador.email, contacto: c.contacto || (utilizador.contacto ?? '') }));
+  }, [utilizador, edicao]);
 
   const definir = (nome: keyof typeof INICIAL) => (e: { target: { value: string } }) =>
     setCampos((c) => ({ ...c, [nome]: e.target.value }));
@@ -88,7 +100,7 @@ export function FormularioCriarEvento({ categorias }: { categorias: Categoria[] 
     if (!emailValido(campos.email)) e.email = t('Email inválido.');
     if (!ibanValido(campos.iban)) e.iban = t('IBAN inválido (AO06 seguido de 21 dígitos).');
     if (!campos.descricao.trim()) e.descricao = t('Descreva o evento.');
-    if (!principal) e.imagem = t('Adicione a imagem principal.');
+    if (!principal && !edicao) e.imagem = t('Adicione a imagem principal.');
     const validos = ingressos.filter((i) => i.nome.trim() && Number(i.lugares) > 0 && Number(i.preco) >= 0 && i.preco !== '' && Number(i.limite) >= 1);
     if (validos.length === 0 || validos.length !== ingressos.length) e.ingressos = t('Preencha nome, lugares e preço de todos os tipos de ingresso.');
     else if (new Set(ingressos.map((i) => i.nome.trim().toLowerCase())).size !== ingressos.length) e.ingressos = t('Os tipos de ingresso devem ter nomes diferentes.');
@@ -103,19 +115,28 @@ export function FormularioCriarEvento({ categorias }: { categorias: Categoria[] 
 
     const { organizador, nome, palavrasChave, contacto, email, descricao, iban } = campos;
     const corpo = new FormData();
-    corpo.append('dados', JSON.stringify({
+    const dados = {
       organizador, nome, palavrasChave, contacto, email, descricao, iban,
       sessoes: sessoes.map((x) => ({ data: x.data, horaInicio: x.horaInicio, horaFim: x.horaFim, local: x.local.trim(), categoria: x.categoria, formato: x.formato })),
-      ingressos: ingressos.map((i) => ({ nome: i.nome, descricao: i.descricao, lugares: Number(i.lugares), preco: Number(i.preco), limiteCompra: Number(i.limite) })),
-    }));
+      ingressos: ingressos.map((i) => ({ ...(i.id && { id: i.id }), nome: i.nome, descricao: i.descricao, lugares: Number(i.lugares), preco: Number(i.preco), limiteCompra: Number(i.limite) })),
+    };
 
     setAEnviar(true);
     try {
       // Reduz as fotos no telemóvel antes de enviar: poupa dados e acelera o envio em redes lentas.
       const [principalLeve, ...galeriaLeve] = await Promise.all([principal, ...galeria].map((f) => (f ? comprimirImagem(f) : f)));
+      const ficheiros = galeriaLeve.filter((f): f is File => !!f);
+      const enviados = await enviarVideos(ficheiros.filter((f) => f.type.startsWith('video/')))
+        .catch(() => { throw new Error(t('Não foi possível enviar o vídeo. Tente novamente.')); });
+      const anexos = enviados.directo ? ficheiros.filter((f) => !f.type.startsWith('video/')) : ficheiros;
+      if (enviados.directo && [principalLeve, ...anexos].reduce((s, f) => s + (f?.size ?? 0), 0) > MAX_PEDIDO) {
+        throw new Error(t('As fotografias são demasiado pesadas (máximo de 4 MB no total). Escolha imagens mais pequenas.'));
+      }
+      corpo.append('dados', JSON.stringify({ ...dados, videos: enviados.urls }));
       if (principalLeve) corpo.append('principal', principalLeve);
-      galeriaLeve.forEach((f) => f && corpo.append('galeria', f));
-      await pedirApi('/api/eventos', { metodo: 'POST', corpo });
+      anexos.forEach((f) => corpo.append('galeria', f));
+      if (edicao) setPendente((await pedirApi<{ pendente: boolean }>(`/api/gestao/eventos/${edicao.slug}`, { metodo: 'PATCH', corpo })).pendente);
+      else await pedirApi('/api/eventos', { metodo: 'POST', corpo });
       setSubmetido(true);
       window.scrollTo({ top: 0, behavior: 'smooth' });
     } catch (erro) {
@@ -134,6 +155,16 @@ export function FormularioCriarEvento({ categorias }: { categorias: Categoria[] 
     setPrincipal(null);
     setGaleria([]);
     setErros({});
+  }
+
+  if (submetido && edicao) {
+    return (
+      <div className="confirmacao">
+        <h2>{t('Alterações guardadas')}</h2>
+        <p>{pendente ? t('O título, as sessões e os preços só mudam depois de aprovados pela equipa Billet. O resto já está actualizado.') : t('O evento foi actualizado.')}</p>
+        <div className="compra__accoes"><Link href={`/vender/gerir/${edicao.slug}`} className="botao botao--amarelo">{t('Voltar ao evento')}</Link></div>
+      </div>
+    );
   }
 
   if (submetido) {
@@ -250,6 +281,11 @@ export function FormularioCriarEvento({ categorias }: { categorias: Categoria[] 
           </label>
         </div>
         {erros.imagem && <em role="alert">{erros.imagem}</em>}
+        {edicao?.imagem && !previa && (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img className="carregar__previa" src={edicao.imagem} alt="" />
+        )}
+        {edicao && <p className="sessoes-form__ajuda">{t('Deixe as imagens como estão para as manter. Escolher ficheiros novos na galeria substitui a galeria actual.')}{edicao.publicado && <> {t('Alterar o título, as sessões ou os preços pede nova aprovação.')}</>}</p>}
         {previa && (
           // eslint-disable-next-line @next/next/no-img-element
           <img className="carregar__previa" src={previa} alt={t('Pré-visualização da imagem principal')} />
@@ -270,10 +306,15 @@ export function FormularioCriarEvento({ categorias }: { categorias: Categoria[] 
           {Campo({ nome: 'iban', rotulo: t('Coordenadas Bancárias') })}
         </div>
 
+        <p className="sessoes-form__ajuda">{t('A Billet retém {percentagem}% de cada ingresso vendido e transfere o restante para o seu IBAN depois de o evento terminar.', { percentagem: comissao })}</p>
+
+        {!edicao && <AvisoCondicoes documento="organizadores" />}
         {erroGeral && <em role="alert">{erroGeral}</em>}
         <div className="compra__accoes">
-          <button type="submit" className="botao botao--verde" disabled={aEnviar}>{aEnviar ? t('A submeter…') : t('Submeter')}</button>
-          <button type="button" className="botao botao--vermelho" onClick={descartar}>{t('Descartar')}</button>
+          <button type="submit" className="botao botao--verde" disabled={aEnviar}>{aEnviar ? t('A submeter…') : edicao ? t('Guardar alterações') : t('Submeter')}</button>
+          {edicao
+            ? <Link href={`/vender/gerir/${edicao.slug}`} className="botao botao--contorno">{t('Voltar')}</Link>
+            : <button type="button" className="botao botao--vermelho" onClick={descartar}>{t('Descartar')}</button>}
         </div>
       </div>
     </form>

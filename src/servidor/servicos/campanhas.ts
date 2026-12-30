@@ -1,4 +1,5 @@
 import 'server-only';
+import { POR_PAGINA_ADMIN, totalPaginas } from '@/utilitarios/paginacao';
 import type { Prisma } from '@prisma/client';
 import type { Anuncio, CampanhaGestao, EstadoCampanha, ParteNegociacao, PropostaVista } from '@/tipos';
 import { MAX_INFLUENCIADORES_POR_CAMPANHA, COMISSAO_PERCENTAGEM, obterPacote, repartirCache } from '@/utilitarios/publicidade';
@@ -194,6 +195,7 @@ export async function accaoProposta(propostaId: string, utilizadorId: string, a:
     case 'RECUSAR': {
       if (p.estado === 'PAGA') throw conflito('O cachê já foi pago. Contacte a Billet.');
       await bd.proposta.update({ where: { id: propostaId }, data: { estado: 'RECUSADA' } });
+      await bd.pagamentoPublicidade.updateMany({ where: { propostaId, estado: 'PENDENTE' }, data: { estado: 'CANCELADO' } });
       await bd.mensagemProposta.create({ data: { propostaId, autor: eu, texto: a.texto ?? 'Recusou a proposta.' } });
       resumo = `Recusou a proposta.${a.texto ? ` «${a.texto}»` : ''}`;
       break;
@@ -248,8 +250,10 @@ export async function obterAnuncio(id: string): Promise<Anuncio | null> {
 // ---------- administração ----------
 export interface CampanhaAdmin extends CampanhaGestao { dono: { nome: string; email: string }; contacto: string; emailOrganizador: string }
 
-export async function listarCampanhasAdmin(estado?: EstadoCampanha): Promise<CampanhaAdmin[]> {
-  const l = await bd.campanha.findMany({ where: estado ? { estado } : { estado: { not: 'AGUARDA_PAGAMENTO' } }, include: { ...incluirCampanha, dono: true }, orderBy: { criadoEm: 'desc' }, take: 200 });
+export const paginasCampanhas = async (estado?: EstadoCampanha) => totalPaginas(await bd.campanha.count({ where: estado ? { estado } : { estado: { not: 'AGUARDA_PAGAMENTO' } } }));
+
+export async function listarCampanhasAdmin(estado?: EstadoCampanha, pagina = 1): Promise<CampanhaAdmin[]> {
+  const l = await bd.campanha.findMany({ where: estado ? { estado } : { estado: { not: 'AGUARDA_PAGAMENTO' } }, include: { ...incluirCampanha, dono: true }, orderBy: { criadoEm: 'desc' }, skip: (pagina - 1) * POR_PAGINA_ADMIN, take: POR_PAGINA_ADMIN });
   return l.map((c) => ({ ...paraGestao(c), dono: { nome: c.dono.nome, email: c.dono.email }, contacto: c.contactoOrganizador, emailOrganizador: c.emailOrganizador }));
 }
 
@@ -266,6 +270,7 @@ export async function decidirCampanha(id: string, decisao: 'ACTIVA' | 'RECUSADA'
   });
   if (r.count === 0) throw conflito('A campanha já foi decidida.');
   const ok = decisao === 'ACTIVA';
+  if (!ok) await anularCampanha(id);
   await enviarEmail(c.dono.email, () => modelos.aviso({
     nome: c.dono.nome, assunto: ok ? `Campanha aprovada: ${c.titulo}` : `Campanha não aprovada: ${c.titulo}`,
     titulo: ok ? 'A sua campanha está no ar' : 'A sua campanha não foi aprovada',
@@ -274,6 +279,25 @@ export async function decidirCampanha(id: string, decisao: 'ACTIVA' | 'RECUSADA'
       : [`Não foi possível publicitar «${c.titulo}».`, `Motivo: ${motivo ?? 'não indicado'}.`, 'O valor pago será devolvido pela nossa equipa.'],
     accao: { rotulo: 'Ver a campanha', caminho: `/publicitar/campanhas/${c.id}` },
   }));
+}
+
+/** Campanha recusada: tudo o que foi pago fica a reembolsar e as propostas deixam de contar para repasses. */
+async function anularCampanha(campanhaId: string) {
+  const pagas = await bd.proposta.findMany({
+    where: { campanhaId, estado: 'PAGA' }, include: { campanha: true, influenciador: { include: { utilizador: true } } },
+  });
+  await bd.$transaction([
+    bd.pagamentoPublicidade.updateMany({ where: { campanhaId, estado: 'CONFIRMADO', reembolsoPedidoEm: null }, data: { reembolsoPedidoEm: new Date() } }),
+    bd.pagamentoPublicidade.updateMany({ where: { campanhaId, estado: 'PENDENTE' }, data: { estado: 'CANCELADO' } }),
+    bd.proposta.updateMany({ where: { campanhaId, estado: { in: ['ABERTA', 'ACEITE', 'PAGA'] } }, data: { estado: 'CANCELADA' } }),
+  ]);
+  for (const p of pagas) {
+    const u = p.influenciador.utilizador;
+    await enviarEmail(u.email, () => modelos.aviso({
+      nome: u.nome, assunto: `Campanha cancelada: ${p.campanha.titulo}`, titulo: 'A campanha não vai avançar',
+      linhas: [`A campanha «${p.campanha.titulo}» não foi aprovada. Não faça a divulgação: o cachê será devolvido ao publicitador.`],
+    }));
+  }
 }
 
 export async function registarPublicacaoRedes(id: string) {
@@ -300,6 +324,7 @@ export async function marcarRepasse(propostaId: string) {
   const p = await bd.proposta.findUnique({ where: { id: propostaId }, include: { influenciador: { include: { utilizador: true } }, campanha: true } });
   if (!p) throw naoEncontrado('Proposta não encontrada.');
   if (p.estado !== 'PAGA') throw conflito('Só cachês pagos podem ser repassados.');
+  if (p.campanha.estado !== 'ACTIVA') throw conflito('Aprove a campanha antes de repassar o cachê.');
   const r = await bd.proposta.updateMany({ where: { id: propostaId, repassadoEm: null }, data: { repassadoEm: new Date() } });
   if (r.count === 0) throw conflito('Este repasse já foi registado.');
   const { influenciador } = repartirCache(p.cache, p.comissaoPercentagem);

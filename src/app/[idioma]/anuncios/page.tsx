@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import { seo } from '@/utilitarios/seo';
 import Link from 'next/link';
 import { CartaoAnuncio } from '@/componentes/publicidade/CartaoAnuncio';
 import { listarAnuncios } from '@/servidor/servicos/campanhas';
@@ -6,8 +7,8 @@ import { tradutor } from '@/i18n/traduzir';
 
 export const revalidate = 60;
 export async function generateMetadata({ params }: { params: Promise<{ idioma: string }> }): Promise<Metadata> {
-  const t = tradutor((await params).idioma);
-  return { title: t('Eventos publicitados'), description: t('Eventos divulgados na Billet.') };
+  const { idioma } = await params; const t = tradutor(idioma);
+  return seo(idioma, '/anuncios', { titulo: t('Eventos publicitados'), descricao: t('Eventos divulgados na Billet.') });
 }
 
 export default async function PaginaAnuncios({ params }: { params: Promise<{ idioma: string }> }) {

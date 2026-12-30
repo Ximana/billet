@@ -6,6 +6,9 @@ import { exigirAdminPagina } from '@/servidor/autenticacao/sessao';
 import { listarCampanhasAdmin, listarRepasses } from '@/servidor/servicos/campanhas';
 import { formatarDataHora, formatarKz, formatarPeriodoExtenso } from '@/utilitarios/formatar';
 import { ROTULO_CAMPANHA, obterPacote } from '@/utilitarios/publicidade';
+import { Paginacao } from '@/componentes/ui/Paginacao';
+import { lerPagina } from '@/utilitarios/paginacao';
+import { paginasCampanhas } from '@/servidor/servicos/campanhas';
 import { tradutor } from '@/i18n/traduzir';
 
 export async function generateMetadata({ params }: { params: Promise<{ idioma: string }> }): Promise<Metadata> {
@@ -17,23 +20,24 @@ export const dynamic = 'force-dynamic';
 const ABAS = ['EM_ANALISE', 'ACTIVA', 'RECUSADA', 'REPASSES'] as const;
 const ROTULOS = { EM_ANALISE: 'Em análise', ACTIVA: 'Activas', RECUSADA: 'Recusadas', REPASSES: 'Repasses' } as const;
 
-export default async function PaginaPublicidadeAdmin({ params, searchParams }: { searchParams: Promise<{ estado?: string }> } & { params: Promise<{ idioma: string }> }) {
+export default async function PaginaPublicidadeAdmin({ params, searchParams }: { searchParams: Promise<{ estado?: string; pagina?: string }> } & { params: Promise<{ idioma: string }> }) {
   const { idioma } = await params; const t = tradutor(idioma);
   await exigirAdminPagina('/administracao/publicidade');
   const { estado: bruto } = await searchParams;
   const aba = ABAS.find((a) => a === bruto) ?? 'EM_ANALISE';
-  const [campanhas, repasses] = await Promise.all([aba === 'REPASSES' ? [] : listarCampanhasAdmin(aba), aba === 'REPASSES' ? listarRepasses() : []]);
+  const pagina = lerPagina((await searchParams).pagina);
+  const [campanhas, repasses] = await Promise.all([aba === 'REPASSES' ? [] : listarCampanhasAdmin(aba, pagina), aba === 'REPASSES' ? listarRepasses() : []]);
 
   return (
     <>
-      <div className="admin__filtros" role="tablist">
+      <div className="admin__filtros">
         {ABAS.map((a) => <Link key={a} href={`/administracao/publicidade?estado=${a}`} className={a === aba ? 'activa' : undefined}>{t(ROTULOS[a])}</Link>)}
       </div>
 
       {aba === 'REPASSES' ? (
         repasses.length === 0 ? <p className="vazio">{t('Ainda não há cachês pagos.')}</p> : (
           <table className="tabela">
-            <thead><tr><th>{t('Campanha')}</th><th>{t('Influenciador')}</th><th>{t('Cachê pago')}</th><th>{t('Comissão Billet')}</th><th>{t('A repassar')}</th><th /></tr></thead>
+            <thead><tr><th>{t('Campanha')}</th><th>{t('Influenciador')}</th><th>{t('Cachê pago')}</th><th>{t('Comissão Billet')}</th><th>{t('A repassar')}</th><th><span className="so-leitores">{t('Acção')}</span></th></tr></thead>
             <tbody>
               {repasses.map((r) => (
                 <tr key={r.propostaId}>
@@ -84,6 +88,7 @@ export default async function PaginaPublicidadeAdmin({ params, searchParams }: {
           })}
         </ul>
       )}
+      <Paginacao pagina={pagina} paginas={await (aba === 'REPASSES' ? 1 : paginasCampanhas(aba))} caminho="/administracao/publicidade" params={{ estado: aba }} />
     </>
   );
 }

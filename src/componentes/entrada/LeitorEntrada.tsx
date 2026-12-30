@@ -26,22 +26,25 @@ export function LeitorEntrada({ eventoId }: { eventoId: string }) {
   const [leituras, setLeituras] = useState<Leitura[]>([]);
   const [ultimaLeitura, setUltimaLeitura] = useState<Leitura | null>(null);
   const [manual, setManual] = useState('');
+  const [aForcar, setAForcar] = useState('');
 
   const actualizarResumo = useCallback(async () => {
     try { setResumo(await pedirApi<Resumo>(`/api/gestao/eventos/${eventoId}/entrada`)); } catch { /* o resumo é só informativo */ }
   }, [eventoId]);
   useEffect(() => { actualizarResumo(); }, [actualizarResumo]);
 
-  const validar = useCallback(async (codigo: string) => {
+  const validar = useCallback(async (codigo: string, forcar = false) => {
     ocupado.current = true;
+    setAForcar('');
     let leitura: Leitura;
     try {
-      const r = await pedirApi<{ evento: string; tipo: string; codigo: string }>('/api/ingressos/validar', { metodo: 'POST', corpo: { codigo, eventoId } });
+      const r = await pedirApi<{ evento: string; tipo: string; codigo: string }>('/api/ingressos/validar', { metodo: 'POST', corpo: { codigo, eventoId, forcar } });
       leitura = { id: Date.now(), ok: true, titulo: tr('ENTRADA AUTORIZADA'), detalhe: tr('Ingresso {tipo} · {codigo}', { tipo: r.tipo, codigo: r.codigo }), hora: new Date().toLocaleTimeString(idioma === 'en' ? 'en-GB' : idioma) };
       navigator.vibrate?.(120);
       actualizarResumo();
     } catch (e) {
-      leitura = { id: Date.now(), ok: false, titulo: e instanceof ErroApi && e.estado === 409 ? tr('JÁ UTILIZADO') : tr('NÃO AUTORIZADO'), detalhe: mensagemDeErro(e), hora: new Date().toLocaleTimeString(idioma === 'en' ? 'en-GB' : idioma) };
+      if (e instanceof ErroApi && e.campos?.forcar) setAForcar(codigo);
+      leitura = { id: Date.now(), ok: false, titulo: e instanceof ErroApi && e.estado === 409 && !e.campos?.forcar ? tr('JÁ UTILIZADO') : tr('NÃO AUTORIZADO'), detalhe: mensagemDeErro(e), hora: new Date().toLocaleTimeString(idioma === 'en' ? 'en-GB' : idioma) };
       navigator.vibrate?.([80, 60, 80]);
     }
     setUltimaLeitura(leitura);
@@ -126,6 +129,8 @@ export function LeitorEntrada({ eventoId }: { eventoId: string }) {
           <span>{ultimaLeitura.detalhe}</span>
         </div>
       )}
+
+      {aForcar && <button type="button" className="botao botao--vermelho" onClick={() => validar(aForcar, true)}>{tr('Autorizar mesmo assim (fica registado)')}</button>}
 
       <form className="entrada__manual" onSubmit={aoSubmeter}>
         <label className="campo"><span>{tr('Ou escreva o código do ingresso')}</span>

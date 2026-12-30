@@ -5,6 +5,9 @@ on:
     branches: [main]
   pull_request:
 
+permissions:
+  contents: read
+
 jobs:
   verificar:
     runs-on: ubuntu-latest
@@ -39,3 +42,50 @@ jobs:
         run: npm run lint
       - name: Testes
         run: npm test
+
+  # Migrações numa base vazia, compilação e percurso completo no navegador.
+  ponta-a-ponta:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: billet
+          POSTGRES_PASSWORD: billet
+          POSTGRES_DB: billet_teste
+        ports: ["5433:5432"]
+        options: >-
+          --health-cmd "pg_isready -U billet"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgresql://billet:billet@localhost:5433/billet_teste?schema=public
+      DIRECT_URL: postgresql://billet:billet@localhost:5433/billet_teste?schema=public
+      SESSAO_SEGREDO: segredo-de-integracao-continua-com-mais-de-32-caracteres
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Aplicar as migrações
+        run: npm run bd:implantar
+      - name: Categorias
+        run: npm run bd:categorias
+      - name: Compilar
+        run: npm run build
+      - name: Instalar o navegador
+        run: npx playwright install --with-deps chromium webkit
+      - name: Testes de ponta a ponta
+        run: npm run test:e2e
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: relatorio-e2e
+          path: |
+            playwright-report
+            test-results
+          retention-days: 7

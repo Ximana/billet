@@ -1,4 +1,5 @@
 import 'server-only';
+import { POR_PAGINA_ADMIN, totalPaginas } from '@/utilitarios/paginacao';
 import type { Espaco as EspacoBD, Prisma } from '@prisma/client';
 import type { ContactoEspaco, Espaco, EstadoEspaco } from '@/tipos';
 import { MAX_IMAGENS_ESPACO } from '@/utilitarios/espacos';
@@ -58,7 +59,9 @@ export async function actualizarEspaco(id: string, donoId: string, d: DadosEspac
         nome: d.nome, tipo: d.tipo, descricao: d.descricao, provincia: d.provincia, cidade: d.cidade, endereco: d.endereco,
         capacidade: d.capacidade, preco: d.preco ?? null, comodidades: d.comodidades, imagens: [...mantidas, ...urlsNovas],
         contacto: d.contacto, email: d.email, textoPesquisa: textoPesquisa(d),
-        ...(e.estado === 'RECUSADO' && { estado: 'PENDENTE' as const, motivoRecusa: null }),
+        // Nome, descrição ou fotografias novas num espaço publicado voltam a ser revistos.
+        ...((e.estado === 'RECUSADO' || (e.estado === 'PUBLICADO' && (d.nome !== e.nome || d.descricao !== e.descricao || urlsNovas.length > 0 || mantidas.length !== e.imagens.length)))
+          && { estado: 'PENDENTE' as const, motivoRecusa: null }),
       },
     });
     await apagarFicheiros(e.imagens.filter((u) => !mantidas.includes(u)));
@@ -127,7 +130,7 @@ export async function contactarEspaco(
   utilizador: { id: string; nome: string; email: string; contacto?: string }, id: string,
   d: { data?: string; pessoas?: number; mensagem: string },
 ) {
-  limitar(`espaco:${utilizador.id}`, 5, 3_600_000);
+  await limitar(`espaco:${utilizador.id}`, 5, 3_600_000);
   const e = await bd.espaco.findFirst({ where: { id, estado: 'PUBLICADO' } });
   if (!e) throw naoEncontrado('Espaço não encontrado.');
   const linhas = [
@@ -144,8 +147,10 @@ export async function contactarEspaco(
 // ---------- administração ----------
 export interface EspacoAdmin extends Espaco { dono: { nome: string; email: string }; contacto: string; emailEspaco: string; criadoEm: string }
 
-export async function listarEspacosAdmin(estado?: EstadoEspaco): Promise<EspacoAdmin[]> {
-  const l = await bd.espaco.findMany({ where: estado ? { estado } : {}, include: { dono: { select: { nome: true, email: true } } }, orderBy: { criadoEm: 'desc' }, take: 200 });
+export const paginasEspacosAdmin = async (estado?: EstadoEspaco) => totalPaginas(await bd.espaco.count({ where: estado ? { estado } : {} }));
+
+export async function listarEspacosAdmin(estado?: EstadoEspaco, pagina = 1): Promise<EspacoAdmin[]> {
+  const l = await bd.espaco.findMany({ where: estado ? { estado } : {}, include: { dono: { select: { nome: true, email: true } } }, orderBy: { criadoEm: 'desc' }, skip: (pagina - 1) * POR_PAGINA_ADMIN, take: POR_PAGINA_ADMIN });
   return l.map((e) => ({ ...paraEspaco(e), dono: e.dono, contacto: e.contacto, emailEspaco: e.email, criadoEm: e.criadoEm.toISOString() }));
 }
 

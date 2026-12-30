@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { consultarPagamento, iniciarPagamento } from '@/servidor/servicos/pagamentos';
 import { extrairCodigo, resumoEntrada, validarIngresso } from '@/servidor/servicos/ingressos';
 import { entrarVendaPorta, iniciarVendaPorta, obterVendaPorta } from '@/servidor/servicos/porta';
@@ -27,6 +27,10 @@ async function vendaPagaNaPorta(quantidade = 2, extra: { email?: string; contact
   await consultarPagamento(dono.id, pag.id);
   return pedido;
 }
+
+// A porta só aceita no dia do evento (as fábricas criam-no a 10/05/2030).
+beforeEach(() => vi.useFakeTimers({ toFake: ['Date'], now: new Date('2030-05-10T10:00:00Z') }));
+afterEach(() => vi.useRealTimers());
 
 beforeEach(async () => {
   await limparBd();

@@ -3,6 +3,7 @@ import { NextResponse } from 'next/server';
 import { ZodError } from 'zod';
 import { idiomaDoPedido } from '@/i18n/servidor';
 import { traduzirFrase } from '@/i18n/traduzir';
+import { alertar } from './alertas';
 import { ErroAplicacao, proibido } from './erros';
 
 export const json = (dados: unknown, estado = 200, cabecalhos?: HeadersInit) => NextResponse.json(dados, { status: estado, headers: cabecalhos });
@@ -42,6 +43,7 @@ export function manipulador<P = object>(fn: (req: Request, params: P) => Promise
       }
       if (e instanceof ErroAplicacao) return falha(e.message, e.estado, e.campos);
       console.error('[api]', e);
+      await alertar(new URL(req.url).pathname, e);
       return falha('Ocorreu um erro inesperado. Tente novamente.', 500);
     }
   };

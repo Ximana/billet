@@ -1,3 +1,5 @@
+import type { Metadata } from 'next';
+import { seo } from '@/utilitarios/seo';
 import Image from 'next/image';
 import Link from 'next/link';
 import { Suspense } from 'react';
@@ -37,6 +39,13 @@ async function Publicitados({ idioma }: { idioma: string }) {
       </div>
     </section>
   );
+}
+
+export async function generateMetadata({ params }: { params: Promise<{ idioma: string }> }): Promise<Metadata> {
+  const { idioma } = await params; const t = tradutor(idioma);
+  const titulo = t('Billet | Cada evento a um ingresso de distância');
+  // `absolute`: o título da página inicial já inclui o nome, sem o sufixo «| Billet».
+  return { ...seo(idioma, '/', { titulo, descricao: t('Ecossistema digital de ticketing, gestão de eventos, pagamentos, controlo de acessos e inteligência comercial em Angola.') }), title: { absolute: titulo } };
 }
 
 export default async function PaginaInicial({ params }: { params: Promise<{ idioma: string }> }) {

@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import { seo } from '@/utilitarios/seo';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { CartazEvento } from '@/componentes/eventos/CartazEvento';
@@ -18,9 +19,11 @@ export const revalidate = 60;
 export const generateStaticParams = async () => [];
 
 export async function generateMetadata({ params }: Parametros): Promise<Metadata> {
-  const { id } = await params;
+  const { idioma, id } = await params;
   const evento = await eventoEmCache(id); // partilhado com a página (mesma leitura, uma só ida à cache)
-  return { title: evento?.titulo ?? tradutor((await params).idioma)('Evento'), description: evento?.descricao.slice(0, 160) };
+  return evento
+    ? seo(idioma, `/evento/${id}`, { titulo: evento.titulo, descricao: evento.descricao, imagem: evento.imagem })
+    : { title: tradutor(idioma)('Evento') };
 }
 
 export default async function PaginaEvento({ params }: Parametros) {
@@ -33,6 +36,7 @@ export default async function PaginaEvento({ params }: Parametros) {
 
   return (
     <section className="contentor evento">
+      <h1 className="so-leitores">{evento.titulo}</h1>
       <div className="evento__cartaz">
         <CartazEvento evento={evento} grande prioridade tamanhos="(max-width: 860px) 90vw, 340px" />
         <p>{evento.descricao}</p>

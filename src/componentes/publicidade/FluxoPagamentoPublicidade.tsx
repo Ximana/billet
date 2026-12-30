@@ -104,12 +104,12 @@ export function FluxoPagamentoPublicidade({ alvo, id, montante, descricao, desti
               <span>Multicaixa Express</span>
               <input type="radio" name="metodo" checked={metodo === 'MULTICAIXA_EXPRESS'} onChange={() => setMetodo('MULTICAIXA_EXPRESS')} />
             </label>
-            <small>{t('Paga com o teu número: aprovas o pedido na app.')}</small>
+            <small>{t('Pague com o seu número: aprove o pedido na aplicação.')}</small>
             <label className={`metodo${metodo === 'REFERENCIA' ? ' metodo--activo' : ''}`}>
               <span>{t('Pagamento por referência')}</span>
               <input type="radio" name="metodo" checked={metodo === 'REFERENCIA'} onChange={() => setMetodo('REFERENCIA')} />
             </label>
-            <small>{t('Geramos uma referência para pagares num ATM, no Multicaixa Express ou no Internet Banking.')}</small>
+            <small>{t('Geramos uma referência para pagar num ATM, no Multicaixa Express ou no Internet Banking.')}</small>
           </fieldset>
           {metodo === 'MULTICAIXA_EXPRESS' && (
             <label className="campo"><span>{t('Número associado ao Multicaixa Express')}</span>
@@ -126,7 +126,7 @@ export function FluxoPagamentoPublicidade({ alvo, id, montante, descricao, desti
           {expressa ? (
             <div className="pagamento__caixa">
               <span className="pagamento__pontos" aria-hidden="true"><i /><i /><i /></span>
-              <h2>{t('Aprova o pagamento no Multicaixa Express')}</h2>
+              <h2>{t('Aprove o pagamento no Multicaixa Express')}</h2>
               <p>{t('Enviámos um pedido de {valor} para o número {telemovel}.', { valor: formatarKz(pagamento.montante, idioma), telemovel })}</p>
               <span className="pagamento__tempo">{t('Expira em {valor}', { valor: formatarTempo(restante) })}</span>
             </div>

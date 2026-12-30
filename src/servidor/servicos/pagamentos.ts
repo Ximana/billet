@@ -5,7 +5,9 @@ import { bd } from '../bd';
 import { conflito, naoEncontrado } from '../erros';
 import { obterFornecedor, type EstadoExterno } from '../pagamentos/fornecedor';
 import { confirmarPedido, expirarSeVencido } from './pedidos';
+import { prazoReferenciaMinutos } from '../pagamentos/config';
 import { aplicarWebhookPublicidade } from './pagamentosPublicidade';
+import { notificarDevolucao } from './notificacoes';
 
 const paraPagamento = (p: PagamentoBD): Pagamento => ({
   id: p.id, metodo: p.metodo, estado: p.estado, montante: p.montante, expiraEm: p.expiraEm.toISOString(),
@@ -19,13 +21,23 @@ export async function iniciarPagamento(utilizadorId: string, dados: Dados): Prom
   const pedido = await bd.pedido.findFirst({ where: { id: dados.pedidoId, utilizadorId } });
   if (!pedido) throw naoEncontrado('Pedido não encontrado.');
   if (pedido.estado !== 'PENDENTE') throw conflito('Este pedido já não aceita pagamentos. Volte a seleccionar os ingressos.');
+  if (pedido.total === 0) return emitirGratis(pedido.id, pedido.expiraEm);
 
   const fornecedor = obterFornecedor();
   // Só um pagamento activo por pedido.
   await bd.pagamento.updateMany({ where: { pedidoId: pedido.id, estado: 'PENDENTE' }, data: { estado: 'CANCELADO' } });
+  // Uma referência bancária precisa de mais tempo. O prazo conta desde o pedido, para não se prolongar a cada tentativa.
+  let expiraEm = pedido.expiraEm;
+  if (dados.metodo === 'REFERENCIA') {
+    const limite = new Date(pedido.criadoEm.getTime() + prazoReferenciaMinutos() * 60_000);
+    if (limite > expiraEm) {
+      expiraEm = limite;
+      await bd.pedido.updateMany({ where: { id: pedido.id, estado: 'PENDENTE' }, data: { expiraEm } });
+    }
+  }
   const criado = await bd.pagamento.create({
     data: {
-      pedidoId: pedido.id, metodo: dados.metodo as MetodoPagamento, montante: pedido.total, expiraEm: pedido.expiraEm,
+      pedidoId: pedido.id, metodo: dados.metodo as MetodoPagamento, montante: pedido.total, expiraEm,
       telemovel: dados.metodo === 'MULTICAIXA_EXPRESS' ? dados.telemovel : null,
     },
   });
@@ -52,17 +64,41 @@ export async function iniciarPagamento(utilizadorId: string, dados: Dados): Prom
   }
 }
 
-/** Aplica o resultado do fornecedor (consulta ou webhook). Idempotente. */
+/** Ingressos de 0 Kz: emitidos de imediato, sem fornecedor de pagamentos. */
+async function emitirGratis(pedidoId: string, expiraEm: Date): Promise<Pagamento> {
+  const p = await bd.pagamento.create({ data: { pedidoId, metodo: 'REFERENCIA', estado: 'CONFIRMADO', montante: 0, expiraEm, confirmadoEm: new Date() } });
+  await confirmarPedido(pedidoId);
+  return paraPagamento(p);
+}
+
+/**
+ * Aplica o resultado do fornecedor (consulta, webhook ou reconciliação). Idempotente.
+ * Uma confirmação é aceite em qualquer estado local (cancelado, expirado, recusado): o dinheiro foi cobrado,
+ * por isso termina sempre em ingressos ou num registo de reembolso.
+ */
 export async function aplicarEstadoExterno(pagamentoId: string, estado: EstadoExterno) {
   if (estado === 'PENDENTE') return;
-  const r = await bd.pagamento.updateMany({
-    where: { id: pagamentoId, estado: 'PENDENTE' },
-    data: estado === 'CONFIRMADO' ? { estado: 'CONFIRMADO', confirmadoEm: new Date() } : { estado: 'FALHADO' },
+  if (estado === 'FALHADO') {
+    await bd.pagamento.updateMany({ where: { id: pagamentoId, estado: 'PENDENTE' }, data: { estado: 'FALHADO' } });
+    return;
+  }
+  await bd.pagamento.updateMany({ where: { id: pagamentoId, estado: { not: 'CONFIRMADO' } }, data: { estado: 'CONFIRMADO', confirmadoEm: new Date() } });
+  const p = await bd.pagamento.findUniqueOrThrow({ where: { id: pagamentoId } });
+  // Também corre em repetições: recupera uma falha entre marcar o pagamento e emitir os ingressos.
+  await confirmarPedido(p.pedidoId);
+  await assinalarExcedentes(p.pedidoId);
+}
+
+/** Cada pedido só pode ser pago uma vez: os restantes pagamentos confirmados (ou todos, se cancelado) são a devolver. */
+async function assinalarExcedentes(pedidoId: string) {
+  const pedido = await bd.pedido.findUniqueOrThrow({
+    where: { id: pedidoId },
+    include: { utilizador: true, pagamentos: { where: { estado: 'CONFIRMADO' }, orderBy: [{ confirmadoEm: 'asc' }, { id: 'asc' }] } },
   });
-  if (r.count === 0) return;
-  if (estado === 'CONFIRMADO') {
-    const p = await bd.pagamento.findUniqueOrThrow({ where: { id: pagamentoId } });
-    await confirmarPedido(p.pedidoId);
+  const excedentes = pedido.estado === 'CANCELADO' ? pedido.pagamentos : pedido.pagamentos.slice(1);
+  for (const p of excedentes) {
+    const r = await bd.pagamento.updateMany({ where: { id: p.id, reembolsoPedidoEm: null }, data: { reembolsoPedidoEm: new Date() } });
+    if (r.count) await notificarDevolucao(pedido.utilizador, p.montante);
   }
 }
 
@@ -73,10 +109,6 @@ export async function aplicarWebhook(referenciaExterna: string, estado: EstadoEx
     if (await aplicarWebhookPublicidade(referenciaExterna, estado)) return;
     throw naoEncontrado('Pagamento desconhecido.');
   }
-  // Um pagamento confirmado tardiamente (já expirado) também deve ser honrado: o dinheiro foi cobrado.
-  if (p.estado === 'EXPIRADO' && estado === 'CONFIRMADO') {
-    await bd.pagamento.update({ where: { id: p.id }, data: { estado: 'PENDENTE' } });
-  }
   await aplicarEstadoExterno(p.id, estado);
 }
 
@@ -84,15 +116,15 @@ export async function consultarPagamento(utilizadorId: string, id: string): Prom
   let p = await bd.pagamento.findFirst({ where: { id, pedido: { utilizadorId } } });
   if (!p) throw naoEncontrado('Pagamento não encontrado.');
 
-  // Caminho quente (o cliente pergunta a cada poucos segundos): só verifica ESTE pedido, não varre a tabela toda.
-  if (p.estado === 'PENDENTE' && p.expiraEm < new Date()) {
-    await expirarSeVencido(p.pedidoId);
-    p = await bd.pagamento.findUniqueOrThrow({ where: { id } });
-  }
-
-  if (p.estado === 'PENDENTE' && p.referenciaExterna) {
-    const estado = await obterFornecedor().consultar(p.referenciaExterna, p.criadoEm);
-    await aplicarEstadoExterno(p.id, estado);
+  if (p.estado === 'PENDENTE') {
+    const fornecedor = obterFornecedor();
+    const vencido = p.expiraEm < new Date();
+    // Antes de expirar, pergunta ao fornecedor: o cliente pode ter pago mesmo no limite.
+    if (p.referenciaExterna && (!vencido || fornecedor.reconciliavel)) {
+      await aplicarEstadoExterno(p.id, await fornecedor.consultar(p.referenciaExterna, p.criadoEm));
+    }
+    // Caminho quente (o cliente pergunta a cada poucos segundos): só verifica ESTE pedido, não varre a tabela toda.
+    if (vencido) await expirarSeVencido(p.pedidoId);
     p = await bd.pagamento.findUniqueOrThrow({ where: { id } });
   }
   return paraPagamento(p);

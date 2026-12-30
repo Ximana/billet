@@ -61,6 +61,7 @@ export function ListaFavoritos() {
   return (
     <>
       <p className="migalhas">{visiveis.length} {visiveis.length === 1 ? t('evento guardado') : t('eventos guardados')}</p>
+      <h2 className="so-leitores">{t('Eventos')}</h2>
       <div className="grelha-eventos">
         {visiveis.map((e, i) => <CartaoEvento key={e.id} evento={e} prioridade={i < 4} />)}
       </div>

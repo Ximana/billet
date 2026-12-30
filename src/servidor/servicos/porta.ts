@@ -1,4 +1,5 @@
 import 'server-only';
+import { agoraEmLuanda } from '../relatorios/formato';
 import { bd } from '../bd';
 import { invalidarEvento } from '../cache/invalidar';
 import { conflito, naoEncontrado } from '../erros';
@@ -44,8 +45,13 @@ export async function obterVendaPorta(operador: Operador, eventoId: string, pedi
 export async function entrarVendaPorta(operador: Operador, eventoId: string, pedidoId: string) {
   const { e, p } = await pedidoDaPorta(operador, eventoId, pedidoId);
   if (p.estado !== 'PAGO') throw conflito('O pagamento ainda não foi confirmado.');
-  const r = await bd.ingresso.updateMany({ where: { pedidoId: p.id, usadoEm: null }, data: { usadoEm: new Date() } });
+  const hoje = agoraEmLuanda().isoData;
+  const sessoes = await bd.sessaoEvento.findMany({ where: { eventoId: e.id }, select: { data: true } });
+  if (sessoes.length && !sessoes.some((s) => s.data.toISOString().slice(0, 10) === hoje)) throw conflito('Hoje não é dia deste evento.');
+  const ingressos = await bd.ingresso.findMany({ where: { pedidoId: p.id, anuladoEm: null }, select: { id: true } });
+  const r = await bd.entradaIngresso.createMany({ data: ingressos.map((i) => ({ ingressoId: i.id, dia: hoje })), skipDuplicates: true });
   if (r.count === 0) throw conflito('Estes ingressos já foram utilizados.');
+  await bd.ingresso.updateMany({ where: { id: { in: ingressos.map((i) => i.id) }, usadoEm: null }, data: { usadoEm: new Date() } });
   invalidarEvento(e.slug);
   return { entraram: r.count };
 }

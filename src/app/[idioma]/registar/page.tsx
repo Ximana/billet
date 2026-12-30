@@ -11,7 +11,7 @@ export async function generateMetadata({ params }: { params: Promise<{ idioma: s
 export default function PaginaRegistar() {
   return (
     <section className="contentor">
-      <Suspense fallback={null}>
+      <Suspense fallback={<div className="autenticacao autenticacao--reserva" aria-hidden="true" />}>
         <FormularioAutenticacao modo="registar" />
       </Suspense>
     </section>

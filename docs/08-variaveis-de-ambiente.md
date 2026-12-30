@@ -23,7 +23,8 @@ Modelo: `.env.example` (copie para `.env`; **nunca** faça commit de `.env`). Em
 | `CLOUDINARY_PASTA` | não | `billet/eventos` | `billet/eventos` | |
 | `ARMAZENAMENTO_DIR` | dev | `./armazenamento` | — | Disco local (só sem Cloudinary) |
 | `PERMITIR_ARMAZENAMENTO_LOCAL` | não | `false` | `false` | `true` só com volume persistente |
-| `SEMENTE_PALAVRA_PASSE` | semente | `Billet#2027` | forte | Palavra-passe das contas demo |
+| `SEMENTE_PALAVRA_PASSE` | semente local | — | não definir | Palavra-passe das contas demo (só bases de dados locais) |
+| `ADMIN_DOIS_FACTORES` | não | `false` | `true` | Código por email no início de sessão dos administradores |
 
 ## Regras
 
@@ -31,3 +32,11 @@ Modelo: `.env.example` (copie para `.env`; **nunca** faça commit de `.env`). Em
 - Variáveis novas: acrescentar ao `.env.example` **e** a esta tabela no mesmo PR.
 - `NEXT_PUBLIC_*` fica exposto no browser — **nunca** ponha segredos aí (o projecto não usa nenhuma).
 - Alterar variáveis no Vercel só tem efeito após novo deploy.
+
+## Pagamentos (opcionais)
+
+| Variável | Omissão | Efeito |
+|---|---|---|
+| `COMISSAO_INGRESSOS_PERCENTAGEM` | 10 | Comissão da Billet sobre cada ingresso vendido |
+| `PAGAMENTOS_PRAZO_EXPRESS_MIN` | 10 | Minutos de reserva no Multicaixa Express |
+| `PAGAMENTOS_PRAZO_REFERENCIA_MIN` | 60 | Minutos de validade da referência |

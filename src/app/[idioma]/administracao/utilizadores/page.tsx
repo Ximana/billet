@@ -4,6 +4,9 @@ import { BarraPesquisa } from '@/componentes/ui/BarraPesquisa';
 import { exigirAdminPagina } from '@/servidor/autenticacao/sessao';
 import { listarUtilizadores } from '@/servidor/servicos/administracao';
 import { formatarDataHora } from '@/utilitarios/formatar';
+import { Paginacao } from '@/componentes/ui/Paginacao';
+import { lerPagina } from '@/utilitarios/paginacao';
+import { paginasUtilizadores } from '@/servidor/servicos/administracao';
 import { tradutor } from '@/i18n/traduzir';
 
 export async function generateMetadata({ params }: { params: Promise<{ idioma: string }> }): Promise<Metadata> {
@@ -11,11 +14,12 @@ export async function generateMetadata({ params }: { params: Promise<{ idioma: s
   return { title: t('Utilizadores') };
 }
 
-export default async function PaginaUtilizadores({ params, searchParams }: { searchParams: Promise<{ q?: string }> } & { params: Promise<{ idioma: string }> }) {
+export default async function PaginaUtilizadores({ params, searchParams }: { searchParams: Promise<{ q?: string; pagina?: string }> } & { params: Promise<{ idioma: string }> }) {
   const { idioma } = await params; const t = tradutor(idioma);
   const eu = await exigirAdminPagina('/administracao/utilizadores');
   const { q = '' } = await searchParams;
-  const utilizadores = await listarUtilizadores(q);
+  const pagina = lerPagina((await searchParams).pagina);
+  const utilizadores = await listarUtilizadores(q, pagina);
   return (
     <>
       <div className="barra-titulo"><BarraPesquisa accao="/administracao/utilizadores" placeholder={t('Pesquisar por nome ou email...')} valorInicial={q} /></div>
@@ -35,6 +39,7 @@ export default async function PaginaUtilizadores({ params, searchParams }: { sea
           </table>
         </div>
       )}
+      <Paginacao pagina={pagina} paginas={await paginasUtilizadores(q)} caminho="/administracao/utilizadores" params={{ q }} />
     </>
   );
 }
