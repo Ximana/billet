@@ -178,6 +178,9 @@ describe('negociação com o influenciador', () => {
     // Sem aprovar a campanha não há repasse.
     expect((await erroDeAsync(marcarRepasse(proposta.id))).estado).toBe(409);
     await decidirCampanha(proposta.campanhaId, 'ACTIVA');
+    // Sem publicação também não.
+    expect((await erroDeAsync(marcarRepasse(proposta.id))).estado).toBe(409);
+    await accaoProposta(proposta.id, artista.id, { accao: 'PUBLICAR', ligacao: 'https://instagram.com/p/abc' });
     await marcarRepasse(proposta.id);
     expect((await erroDeAsync(marcarRepasse(proposta.id))).estado).toBe(409);
     expect((await erroDeAsync(accaoProposta(proposta.id, publicitador.id, { accao: 'CANCELAR' }))).estado).toBe(409);

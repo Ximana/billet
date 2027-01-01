@@ -1,3 +1,4 @@
+import { limitar } from '@/servidor/limitador';
 import { exigirUtilizadorVerificado } from '@/servidor/autenticacao/sessao';
 import { ErroAplicacao } from '@/servidor/erros';
 import { json, manipulador } from '@/servidor/http';
@@ -14,6 +15,7 @@ export const GET = manipulador(async () => {
 /** Cadastro/edição do perfil: multipart com `dados` (JSON) e `foto` (opcional). */
 export const POST = manipulador(async (req) => {
   const u = await exigirUtilizadorVerificado();
+  await limitar(`perfil-influenciador:${u.id}`, 15, 60 * 60_000);
   const form = await req.formData();
   let bruto: unknown;
   try {

@@ -3,6 +3,7 @@ import { Prisma } from '@prisma/client';
 import { normalizar } from '@/utilitarios/formatar';
 import { ordenarSessoes, resumirFormato, resumirSessoes } from '@/utilitarios/sessoes';
 import { bd } from '../bd';
+import { exigirIbanCerto } from '../validacao/iban';
 import { ErroAplicacao, conflito, naoEncontrado } from '../erros';
 import { enviarEmail, modelos } from '../email';
 import { apagarFicheiros, guardarFicheiros } from '../armazenamento';
@@ -19,6 +20,11 @@ const incluir = {
 } satisfies Prisma.EventoInclude;
 type EventoBD = Prisma.EventoGetPayload<{ include: typeof incluir }>;
 type Quem = { id: string; papel: string };
+/** O que fica guardado em `alteracaoPendente`: os dados do formulário e os ficheiros já enviados. */
+type Pendente = DadosEdicao & { ficheiros?: { imagem?: string; galeria?: string[] } };
+
+const lerPendente = (e: { alteracaoPendente: unknown }) => (e.alteracaoPendente ?? null) as Pendente | null;
+const ficheirosDe = (p: Pendente | null) => [...(p?.ficheiros?.imagem ? [p.ficheiros.imagem] : []), ...(p?.ficheiros?.galeria ?? [])];
 
 async function carregar(slug: string, quem: Quem) {
   const e = await bd.evento.findUnique({ where: { slug }, include: incluir });
@@ -29,14 +35,23 @@ async function carregar(slug: string, quem: Quem) {
 /** Valores actuais, no formato do formulário. */
 export async function obterEventoParaEditar(slug: string, quem: Quem) {
   const e = await carregar(slug, quem);
+  // Com uma alteração à espera, o formulário mostra o que foi pedido, para não se perder ao voltar a guardar.
+  const p = lerPendente(e);
   return {
-    estado: e.estado, pendente: !!e.alteracaoPendente,
+    estado: e.estado, pendente: !!p,
     organizador: e.nomeOrganizador, nome: e.titulo, palavrasChave: e.palavrasChave.join(', '), contacto: e.contactoOrganizador,
-    email: e.emailOrganizador, descricao: e.descricao, iban: e.iban, imagem: e.imagemPrincipal,
+    email: e.emailOrganizador, descricao: e.descricao, iban: e.iban, ligacaoAcesso: e.ligacaoAcesso ?? '', imagem: e.imagemPrincipal,
     sessoes: e.sessoes.map((s) => ({ data: dia(s.data), horaInicio: s.horaInicio, horaFim: s.horaFim, local: s.local, categoria: s.categoria.slug, formato: FORMATO_PARA_UI[s.formato] })),
     ingressos: e.tiposIngresso.sort((a, b) => a.preco - b.preco).map((t) => ({
       id: t.id, nome: t.nome, descricao: t.descricao ?? '', lugares: String(t.lugares), preco: String(t.preco), limite: String(t.limiteCompra),
     })),
+    ...(p && {
+      organizador: p.organizador, nome: p.nome, descricao: p.descricao, sessoes: p.sessoes, ligacaoAcesso: p.ligacaoAcesso ?? '',
+      ...(p.ficheiros?.imagem && { imagem: p.ficheiros.imagem }),
+      ingressos: p.ingressos.map((t) => ({
+        id: t.id ?? '', nome: t.nome, descricao: t.descricao ?? '', lugares: String(t.lugares), preco: String(t.preco), limite: String(t.limiteCompra),
+      })),
+    }),
   };
 }
 
@@ -46,9 +61,11 @@ const sessoesDe = (e: EventoBD) => e.sessoes.map((s) => ({ data: dia(s.data), ho
 const quandoEOnde = (l: { data: string; horaInicio: string; horaFim: string; local: string }[]) =>
   ordenarSessoes(l).map((s) => [s.data, s.horaInicio, s.horaFim, s.local].join('|')).join(';');
 
-/** Alterações que mudam o que foi comprado: título, sessões, nomes, preços e tipos novos. */
+/** Alterações ao que o público vê ou ao que foi comprado: título, descrição, organizador, sessões, nomes, preços e tipos. */
 function alteracaoImportante(e: EventoBD, d: DadosEdicao) {
-  if (d.nome !== e.titulo) return true;
+  if (d.nome !== e.titulo || d.descricao !== e.descricao || d.organizador !== e.nomeOrganizador) return true;
+  if ((d.ligacaoAcesso ?? null) !== e.ligacaoAcesso) return true;
+  if (d.ingressos.some((i) => (i.descricao ?? null) !== (e.tiposIngresso.find((x) => x.id === i.id)?.descricao ?? null))) return true;
   if (ordenarSessoes(d.sessoes).map(chaveSessao).join(';') !== ordenarSessoes(sessoesDe(e)).map(chaveSessao).join(';')) return true;
   return d.ingressos.some((i) => {
     const t = e.tiposIngresso.find((x) => x.id === i.id);
@@ -141,20 +158,25 @@ export async function editarEvento(slug: string, quem: Quem, d: DadosEdicao, pri
   if (principal && !principal.type.startsWith('image/')) throw new ErroAplicacao('A imagem principal tem de ser uma imagem.', 422, { imagem: 'A imagem principal tem de ser uma imagem.' });
   await validarVideosCarregados(d.videos, e.donoId);
 
-  const novaPrincipal = principal ? (await guardarFicheiros([principal]))[0] : null;
-  const mudaGaleria = galeria.length + d.videos.length > 0;
-  const novaGaleria = mudaGaleria ? [...(await guardarFicheiros([...fotos, ...videos])), ...d.videos] : null;
-
+  if (d.iban !== e.iban) exigirIbanCerto(d.iban);
   const publicado = e.estado === 'PUBLICADO' || e.estado === 'ARQUIVADO';
-  const espera = publicado && quem.papel !== 'ADMIN' && alteracaoImportante(e, d);
+  const anterior = lerPendente(e);
+  const moderado = publicado && quem.papel !== 'ADMIN';
+  // Ficheiros de um pedido anterior, ainda por aprovar, mantêm-se se não forem enviados outros.
+  const novaPrincipal = principal ? (await guardarFicheiros([principal]))[0] : (moderado ? anterior?.ficheiros?.imagem ?? null : null);
+  const mudaGaleria = galeria.length + d.videos.length > 0;
+  const novaGaleria = mudaGaleria ? [...(await guardarFicheiros([...fotos, ...videos])), ...d.videos] : (moderado ? anterior?.ficheiros?.galeria ?? null : null);
+
+  const espera = moderado && (alteracaoImportante(e, d) || !!novaPrincipal || !!novaGaleria);
   try {
-    // Alterações menores entram já; lugares e limites também, se o resto não precisar de aprovação.
+    // Contactos, IBAN e palavras-chave entram já; lugares e limites também, se o resto não precisar de aprovação.
     await bd.evento.update({
       where: { id: e.id },
       data: {
-        descricao: d.descricao, nomeOrganizador: d.organizador, emailOrganizador: d.email, contactoOrganizador: d.contacto, iban: d.iban,
+        emailOrganizador: d.email, contactoOrganizador: d.contacto, iban: d.iban,
         palavrasChave: d.palavrasChave.split(',').map((p) => p.trim()).filter(Boolean).slice(0, 15),
-        ...(novaPrincipal && { imagemPrincipal: novaPrincipal }), ...(novaGaleria && { galeria: novaGaleria }),
+        ...(!espera && { descricao: d.descricao, nomeOrganizador: d.organizador, ligacaoAcesso: d.ligacaoAcesso ?? null }),
+        ...(!espera && novaPrincipal && { imagemPrincipal: novaPrincipal }), ...(!espera && novaGaleria && { galeria: novaGaleria }),
         ...(e.estado === 'RECUSADO' && { estado: 'PENDENTE' as const, motivoRecusa: null }),
       },
     });
@@ -165,15 +187,23 @@ export async function editarEvento(slug: string, quem: Quem, d: DadosEdicao, pri
         const t = e.tiposIngresso.find((x) => x.id === i.id);
         if (t) await bd.$executeRaw`UPDATE "TipoIngresso" SET "lugares" = ${i.lugares}, "limiteCompra" = ${i.limiteCompra} WHERE "id" = ${t.id} AND "vendidos" + "oferecidos" + "reservados" <= ${i.lugares}`;
       }
-      await bd.evento.update({ where: { id: e.id }, data: { alteracaoPendente: d as unknown as Prisma.InputJsonValue } });
+      const pendente: Pendente = { ...d, ficheiros: { ...(novaPrincipal && { imagem: novaPrincipal }), ...(novaGaleria && { galeria: novaGaleria }) } };
+      await bd.evento.update({ where: { id: e.id }, data: { alteracaoPendente: pendente as unknown as Prisma.InputJsonValue } });
     } else {
       await aplicarImportantes(e, d, categorias);
     }
   } catch (erro) {
-    await apagarFicheiros([...(novaPrincipal ? [novaPrincipal] : []), ...(novaGaleria ?? [])]);
+    const deAntes = new Set(ficheirosDe(anterior));
+    await apagarFicheiros([...(novaPrincipal ? [novaPrincipal] : []), ...(novaGaleria ?? [])].filter((u) => !deAntes.has(u) && !e.galeria.includes(u)));
     throw erro;
   }
-  await apagarFicheiros([...(novaPrincipal && e.imagemPrincipal ? [e.imagemPrincipal] : []), ...(novaGaleria ? e.galeria.filter((u) => !novaGaleria.includes(u)) : [])]);
+  // Apaga o que deixou de ser usado: nem está publicado, nem à espera de aprovação.
+  const emUso = new Set([
+    ...(!espera && novaPrincipal ? [novaPrincipal] : e.imagemPrincipal ? [e.imagemPrincipal] : []),
+    ...(!espera && novaGaleria ? novaGaleria : e.galeria),
+    ...(espera ? [...(novaPrincipal ? [novaPrincipal] : []), ...(novaGaleria ?? [])] : []),
+  ]);
+  await apagarFicheiros([...(e.imagemPrincipal ? [e.imagemPrincipal] : []), ...e.galeria, ...ficheirosDe(anterior)].filter((u) => !emUso.has(u)));
   invalidarCatalogo(slug);
   return { pendente: espera };
 }
@@ -182,9 +212,19 @@ export async function decidirAlteracao(slug: string, aprovar: boolean, motivo?: 
   const e = await bd.evento.findUnique({ where: { slug }, include: incluir });
   if (!e) throw naoEncontrado('Evento não encontrado.');
   if (!e.alteracaoPendente) throw conflito('Este evento não tem alterações por aprovar.');
-  const d = e.alteracaoPendente as unknown as DadosEdicao;
-  if (aprovar) await aplicarImportantes(e, d, await validar(e, d));
-  else await bd.evento.update({ where: { id: e.id }, data: { alteracaoPendente: Prisma.DbNull } });
+  const d = lerPendente(e)!;
+  if (aprovar) {
+    const { imagem, galeria } = d.ficheiros ?? {};
+    await aplicarImportantes(e, d, await validar(e, d));
+    await bd.evento.update({
+      where: { id: e.id },
+      data: { descricao: d.descricao, nomeOrganizador: d.organizador, ligacaoAcesso: d.ligacaoAcesso ?? null, ...(imagem && { imagemPrincipal: imagem }), ...(galeria && { galeria }) },
+    });
+    await apagarFicheiros([...(imagem && e.imagemPrincipal ? [e.imagemPrincipal] : []), ...(galeria ? e.galeria.filter((u) => !galeria.includes(u)) : [])]);
+  } else {
+    await bd.evento.update({ where: { id: e.id }, data: { alteracaoPendente: Prisma.DbNull } });
+    await apagarFicheiros(ficheirosDe(d).filter((u) => !e.galeria.includes(u)));
+  }
   invalidarCatalogo(slug);
   await enviarEmail(e.dono.email, () => modelos.aviso({
     nome: e.dono.nome, assunto: aprovar ? `Alterações aprovadas: ${e.titulo}` : `Alterações não aprovadas: ${e.titulo}`,
@@ -198,10 +238,34 @@ export async function listarAlteracoesPendentes() {
   const l = await bd.evento.findMany({ where: { alteracaoPendente: { not: Prisma.DbNull } }, include: incluir, orderBy: { criadoEm: 'desc' } });
   // Um «null» guardado como JSON escapa ao filtro da base de dados e faria cair toda a página.
   return l.filter((e) => e.alteracaoPendente !== null).map((e) => {
-    const d = e.alteracaoPendente as unknown as DadosEdicao;
+    const d = lerPendente(e)!;
     const texto = (titulo: string, sessoes: DadosEdicao['sessoes'], tipos: { nome: string; preco: number }[]) => [
       titulo, ...ordenarSessoes(sessoes).map((s) => `${s.data} ${s.horaInicio}-${s.horaFim} · ${s.local} · ${s.formato}`), ...tipos.map((t) => `${t.nome}: ${t.preco} Kz`),
     ];
-    return { slug: e.slug, titulo: e.titulo, dono: e.dono.nome, antes: texto(e.titulo, sessoesDe(e), e.tiposIngresso), depois: texto(d.nome, d.sessoes, d.ingressos) };
+    return {
+      slug: e.slug, titulo: e.titulo, dono: e.dono.nome, antes: texto(e.titulo, sessoesDe(e), e.tiposIngresso), depois: texto(d.nome, d.sessoes, d.ingressos),
+      descricao: d.descricao !== e.descricao ? { antes: e.descricao, depois: d.descricao } : null,
+      ligacao: (d.ligacaoAcesso ?? null) !== e.ligacaoAcesso ? d.ligacaoAcesso ?? '' : null,
+      organizador: d.organizador !== e.nomeOrganizador ? { antes: e.nomeOrganizador, depois: d.organizador } : null,
+      ficheiros: ficheirosDe(d).filter((u) => u !== e.imagemPrincipal && !e.galeria.includes(u)),
+    };
   });
+}
+
+/**
+ * Corrigir o IBAN, mesmo depois de o evento terminar (é quando o dinheiro é transferido).
+ * O titular tem de voltar a ser verificado e o organizador é avisado.
+ */
+export async function alterarIban(slug: string, quem: Quem, iban: string) {
+  const e = await carregar(slug, quem);
+  if (iban === e.iban) throw conflito('Este já é o IBAN do evento.');
+  exigirIbanCerto(iban);
+  await bd.$transaction([
+    bd.evento.update({ where: { id: e.id }, data: { iban } }),
+    bd.utilizador.update({ where: { id: e.donoId }, data: { identidadeVerificadaEm: null } }),
+  ]);
+  await enviarEmail(e.dono.email, () => modelos.aviso({
+    nome: e.dono.nome, assunto: `IBAN alterado: ${e.titulo}`, titulo: 'O IBAN foi alterado',
+    linhas: [`O IBAN que recebe as vendas de «${e.titulo}» foi alterado.`, 'Se não foi você, mude já a palavra-passe e contacte a Billet.'],
+  }));
 }

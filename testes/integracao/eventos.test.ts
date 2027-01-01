@@ -22,7 +22,7 @@ const dadosEvento = () => esquemaEvento.parse({
   organizador: 'Organizador', nome: 'Festival de Teste',
   sessoes: [{ data: new Date(Date.now() + 30 * 86_400_000).toISOString().slice(0, 10), horaInicio: '09:00', horaFim: '17:00', local: 'Luanda', categoria: 'teste', formato: 'Presencial' }],
   palavrasChave: 'música, festa',
-  contacto: '923456789', email: 'org@teste.ao', iban: `AO06${'0'.repeat(21)}`, descricao: 'Descrição suficientemente longa.',
+  contacto: '923456789', email: 'org@teste.ao', iban: 'AO06000600009131542530128', descricao: 'Descrição suficientemente longa.',
   ingressos: [{ nome: 'Normal', lugares: 100, preco: 5000 }],
 });
 
@@ -278,9 +278,9 @@ describe('relatórios PDF e Excel', () => {
     await oferecerIngressos(e.slug, dono.id, { tipoId: tipoDe(e, 'Normal').id, quantidade: 2, email: 'oferta@teste.ao' });
 
     const d = await dadosRelatorio(e.slug, dono.id);
-    expect(d.tipos.find((t) => t.nome === 'Normal')).toMatchObject({ ingressos: 5, pessoas: 5, total: 50000 }); // 3 vendidos + 2 oferecidos
+    expect(d.tipos.find((t) => t.nome === 'Normal')).toMatchObject({ ingressos: 5, pessoas: 5, total: 30000 }); // 5 ingressos, mas só os 3 vendidos são dinheiro
     expect(d.pagamentos).toEqual({ referencia: 70000, multicaixaExpress: 10000, oferta: 20000, efectivo: 80000 });
-    expect(d.totais.total).toBe(100000);
+    expect(d.totais.total).toBe(80000);
 
     const pdf = gerarPdf(d);
     expect(pdf.subarray(0, 5).toString()).toBe('%PDF-');
@@ -299,12 +299,19 @@ describe('relatórios PDF e Excel', () => {
 describe('relatório CSV', () => {
   it('inclui totais e previsão, com BOM para abrir bem no Excel', async () => {
     const e = await criarEventoDemo({ donoId: dono.id, tipos: [{ nome: 'Normal', preco: 10000, lugares: 10, vendidos: 3 }, { nome: 'VIP', preco: 50000, lugares: 2, vendidos: 1 }] });
+    const comprador = await criarUtilizador();
+    for (const [tipo, quantidade, devolvidos] of [['Normal', 4, 1], ['VIP', 1, 0]] as const) {
+      const t = tipoDe(e, tipo);
+      // O preço pago (e não o actual) é o que conta, e o que foi devolvido não conta.
+      await bd.pedido.create({ data: { utilizadorId: comprador.id, estado: 'PAGO', total: t.preco * quantidade, expiraEm: new Date(), itens: { create: [{ tipoIngressoId: t.id, quantidade, devolvidos, precoUnitario: t.preco }] } } });
+      await bd.tipoIngresso.update({ where: { id: t.id }, data: { preco: t.preco + 500 } });
+    }
     const { nome, csv } = await gerarRelatorioCsv(e.slug, dono.id);
     expect(nome).toBe(`relatorio-${e.slug}.csv`);
     expect(csv.startsWith('\uFEFF')).toBe(true);
     expect(csv).toContain('"Tipo";"Descrição";"Preço (Kz)"');
-    expect(csv).toContain('"Total vendido (Kz)";"80000"'); // 3×10000 + 1×50000
-    expect(csv).toContain('"Previsão de venda (Kz)";"200000"'); // 10×10000 + 2×50000
+    expect(csv).toContain('"Total vendido (Kz)";"80000"'); // preços pagos: (4 − 1)×10000 + 1×50000
+    expect(csv).toContain('"Previsão de venda (Kz)";"206000"'); // preços actuais: 10×10500 + 2×50500
   });
 
   it('não gera relatórios de eventos de outros', async () => {

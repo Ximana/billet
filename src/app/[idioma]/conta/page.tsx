@@ -45,7 +45,7 @@ export default async function PaginaConta({ params }: { params: Promise<{ idioma
                 <thead><tr><th>{t('Data')}</th><th>{t('Ingressos')}</th><th>{t('Valor')}</th><th>{t('Estado')}</th></tr></thead>
                 <tbody>
                   {pedidos.map((p) => (
-                    <tr key={p.id}><td>{formatarDataHora(p.criadoEm, idioma)}</td><td>{p.itens.join(' · ')}</td><td>{formatarKz(p.total, idioma)}</td><td>{t(ESTADOS[p.estado])}</td></tr>
+                    <tr key={p.id}><td>{formatarDataHora(p.criadoEm, idioma)}</td><td>{p.itens.join(' · ')}</td><td>{formatarKz(p.total, idioma)}</td><td>{t(ESTADOS[p.estado])}{p.porPagar && <><br /><small>{t('Entidade {entidade} · Referência {referencia} · pague até {ate}', { entidade: p.porPagar.entidade, referencia: p.porPagar.referencia, ate: formatarDataHora(p.porPagar.ate, idioma) })}</small></>}</td></tr>
                   ))}
                 </tbody>
               </table>

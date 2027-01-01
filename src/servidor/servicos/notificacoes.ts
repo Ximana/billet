@@ -13,7 +13,7 @@ export async function notificarCompra(pedidoId: string) {
     });
     if (!pedido || pedido.ingressos.length === 0) return;
     const ingressos = await Promise.all(pedido.ingressos.map(async (i) => ({
-      titulo: i.evento.titulo, tipo: i.tipoIngresso.nome, codigo: i.codigo, local: i.evento.local, horario: i.evento.horario,
+      ligacaoAcesso: i.evento.ligacaoAcesso, titulo: i.evento.titulo, tipo: i.tipoIngresso.nome, codigo: i.codigo, local: i.evento.local, horario: i.evento.horario,
       inicio: i.evento.dataInicio.toISOString().slice(0, 10), fim: i.evento.dataFim?.toISOString().slice(0, 10),
       qrBase64: (await QRCode.toDataURL(i.codigo, { margin: 1, width: 240 })).split(',')[1],
     })));

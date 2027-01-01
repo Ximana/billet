@@ -16,12 +16,12 @@ export const GET = manipulador<{ id: string }>(async (req, { id }) => {
   const formato = (new URL(req.url).searchParams.get('formato') ?? 'pdf').toLowerCase();
 
   if (formato === 'csv') {
-    const { nome, csv } = await gerarRelatorioCsv(id, utilizador.id, idiomaDoPedido(req));
+    const { nome, csv } = await gerarRelatorioCsv(id, utilizador.id, idiomaDoPedido(req), utilizador.papel === 'ADMIN');
     return new Response(csv, { headers: { 'Content-Type': 'text/csv; charset=utf-8', 'Content-Disposition': `attachment; filename="${nome}"`, 'Cache-Control': SEM_CACHE } });
   }
   if (formato !== 'pdf' && formato !== 'xlsx') throw new ErroAplicacao('Formato inválido. Use pdf, xlsx ou csv.', 400);
 
-  const dados = await dadosRelatorio(id, utilizador.id);
+  const dados = await dadosRelatorio(id, utilizador.id, utilizador.papel === 'ADMIN');
   const corpo = formato === 'pdf' ? gerarPdf(dados, idiomaDoPedido(req)) : gerarXlsx(dados, idiomaDoPedido(req));
   const tipo = formato === 'pdf' ? 'application/pdf' : 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
   return new Response(new Uint8Array(corpo), {

@@ -1,3 +1,4 @@
+import { exigirIbanCerto } from '../validacao/iban';
 import 'server-only';
 import type { Idioma } from '@/i18n/config';
 import { traduzir } from '@/i18n/traduzir';
@@ -169,6 +170,7 @@ export async function criarEvento(
   const categorias = await bd.categoria.findMany({ where: { slug: { in: slugs } } });
   const idDe = new Map(categorias.map((c) => [c.slug, c.id]));
   if (slugs.some((s) => !idDe.has(s))) throw new ErroAplicacao('Categoria inválida numa das sessões.', 422, { sessoes: 'Categoria inválida numa das sessões.' });
+  exigirIbanCerto(d.iban);
   if (!principal) throw new ErroAplicacao('Adicione a imagem principal.', 422, { imagem: 'Adicione a imagem principal.' });
   const fotos = galeria.filter((f) => f.type.startsWith('image/'));
   const videos = galeria.filter((f) => f.type.startsWith('video/'));
@@ -202,7 +204,7 @@ export async function criarEvento(
         },
         gradiente: GRADIENTES[Math.floor(Math.random() * GRADIENTES.length)],
         imagemPrincipal, galeria: [...urlsGaleria, ...d.videos],
-        nomeOrganizador: d.organizador, emailOrganizador: d.email, contactoOrganizador: d.contacto, iban: d.iban,
+        nomeOrganizador: d.organizador, emailOrganizador: d.email, contactoOrganizador: d.contacto, iban: d.iban, ligacaoAcesso: d.ligacaoAcesso ?? null,
         categoriaId: idDe.get(sessoes[0].categoria)!, donoId,
         tiposIngresso: { create: d.ingressos.map((t) => ({ nome: t.nome, descricao: t.descricao ?? null, preco: t.preco, lugares: t.lugares, limiteCompra: t.limiteCompra })) },
       },
@@ -217,8 +219,8 @@ export async function criarEvento(
   return paraEvento(criado);
 }
 
-export async function alterarVendas(slug: string, utilizadorId: string, encerradas: boolean) {
-  const e = await obterGeridoBD(slug, utilizadorId);
+export async function alterarVendas(slug: string, utilizadorId: string, encerradas: boolean, admin = false) {
+  const e = await obterGeridoBD(slug, utilizadorId, admin);
   if (e.estado !== 'PUBLICADO') throw conflito('Só pode alterar as vendas de eventos publicados.');
   await bd.evento.update({ where: { id: e.id }, data: { vendasEncerradas: encerradas } });
   invalidarCatalogo(slug);
@@ -226,10 +228,11 @@ export async function alterarVendas(slug: string, utilizadorId: string, encerrad
 
 /** Oferece ingressos (cortesias). Retira lugares do stock sem gerar receita. */
 export async function oferecerIngressos(
-  slug: string, utilizadorId: string, oferta: { tipoId: string; quantidade: number; email: string },
+  slug: string, utilizadorId: string, oferta: { tipoId: string; quantidade: number; email: string }, admin = false,
 ) {
-  const e = await obterGeridoBD(slug, utilizadorId);
+  const e = await obterGeridoBD(slug, utilizadorId, admin);
   if (e.estado !== 'PUBLICADO') throw conflito('Só pode oferecer ingressos de eventos publicados.');
+  if (eventoTerminado(e.sessoes, e.dataFim ?? e.dataInicio)) throw conflito('O evento já terminou.');
   const tipo = e.tiposIngresso.find((t) => t.id === oferta.tipoId);
   if (!tipo) throw naoEncontrado('Tipo de ingresso não encontrado.');
   const encontrado = await bd.utilizador.findUnique({ where: { email: oferta.email } });
@@ -261,26 +264,33 @@ export async function oferecerIngressos(
   }));
 }
 
-/** Reúne os números do relatório de vendas de um evento (usados pelo PDF, Excel e CSV). */
-export async function dadosRelatorio(slug: string, utilizadorId: string, admin = false): Promise<DadosRelatorio> {
-  const e = await obterGeridoBD(slug, utilizadorId, admin);
-  // Receita por método: só pedidos PAGOS; conta apenas as linhas deste evento (um pedido pode juntar vários eventos).
+/** Dinheiro realmente recebido por tipo de ingresso: preço pago na altura, sem os ingressos devolvidos. */
+async function vendasPagas(eventoId: string) {
   const itens = await bd.itemPedido.findMany({
-    where: { tipoIngresso: { eventoId: e.id }, pedido: { estado: 'PAGO' } },
-    select: { quantidade: true, precoUnitario: true, pedido: { select: { pagamentos: { where: { estado: 'CONFIRMADO' }, select: { metodo: true }, take: 1 } } } },
+    where: { tipoIngresso: { eventoId }, pedido: { estado: 'PAGO' } },
+    select: { tipoIngressoId: true, quantidade: true, devolvidos: true, precoUnitario: true, pedido: { select: { pagamentos: { where: { estado: 'CONFIRMADO' }, select: { metodo: true }, take: 1 } } } },
   });
-  let referencia = 0;
-  let multicaixaExpress = 0;
+  const porTipo = new Map<string, number>();
+  let referencia = 0, multicaixaExpress = 0;
   for (const i of itens) {
-    const valor = i.quantidade * i.precoUnitario;
+    const valor = (i.quantidade - i.devolvidos) * i.precoUnitario;
+    porTipo.set(i.tipoIngressoId, (porTipo.get(i.tipoIngressoId) ?? 0) + valor);
     const metodo = i.pedido.pagamentos[0]?.metodo;
     if (metodo === 'REFERENCIA') referencia += valor;
     else if (metodo === 'MULTICAIXA_EXPRESS') multicaixaExpress += valor;
   }
+  return { porTipo, referencia, multicaixaExpress };
+}
+
+/** Reúne os números do relatório de vendas de um evento (usados pelo PDF, Excel e CSV). */
+export async function dadosRelatorio(slug: string, utilizadorId: string, admin = false): Promise<DadosRelatorio> {
+  const e = await obterGeridoBD(slug, utilizadorId, admin);
+  const { porTipo, referencia, multicaixaExpress } = await vendasPagas(e.id);
   const oferta = e.tiposIngresso.reduce((s, t) => s + t.oferecidos * t.preco, 0);
   const tipos = e.tiposIngresso.map((t) => {
     const ingressos = t.vendidos + t.oferecidos;
-    return { nome: t.nome, preco: t.preco, ingressos, pessoas: ingressos, total: ingressos * t.preco };
+    // Os convites contam como ingressos, mas não como dinheiro.
+    return { nome: t.nome, preco: t.preco, ingressos, pessoas: ingressos, total: porTipo.get(t.id) ?? 0 };
   });
   const sessoes = e.sessoes.map((s) => ({
     data: dia(s.data), horaInicio: s.horaInicio, horaFim: s.horaFim, local: s.local,
@@ -303,20 +313,22 @@ export async function dadosRelatorio(slug: string, utilizadorId: string, admin =
 
 export const nomeFicheiroRelatorio = (d: DadosRelatorio, extensao: string) => `relatorio-${nomeSeguro(d.evento)}.${extensao}`;
 
-export async function gerarRelatorioCsv(slug: string, utilizadorId: string, idioma: Idioma = 'pt-AO'): Promise<{ nome: string; csv: string }> {
+export async function gerarRelatorioCsv(slug: string, utilizadorId: string, idioma: Idioma = 'pt-AO', admin = false): Promise<{ nome: string; csv: string }> {
   const t = (s: string) => traduzir(idioma, s);
-  const e = await obterGeridoBD(slug, utilizadorId);
+  const e = await obterGeridoBD(slug, utilizadorId, admin);
+  const { porTipo } = await vendasPagas(e.id);
   const linhas: (string | number)[][] = [
     [t('Evento'), e.titulo], [t('Organizador'), e.nomeOrganizador], [],
     [t('Sessão'), t('Data'), t('Início'), t('Fim'), t('Local'), t('Categoria'), t('Formato')],
     ...e.sessoes.map((s, i) => [i + 1, dia(s.data), s.horaInicio, s.horaFim, t(s.local), t(s.categoria.nome), t(FORMATO_PARA_UI[s.formato])]), [],
     [t('Tipo'), t('Descrição'), t('Preço (Kz)'), t('Lugares'), t('Vendidos'), t('Oferecidos'), t('Disponíveis'), t('Total vendido (Kz)')],
     ...e.tiposIngresso.map((t) => [t.nome, t.descricao ?? '', t.preco, t.lugares, t.vendidos, t.oferecidos,
-      Math.max(t.lugares - t.vendidos - t.oferecidos - t.reservados, 0), t.preco * t.vendidos]),
+      Math.max(t.lugares - t.vendidos - t.oferecidos - t.reservados, 0), porTipo.get(t.id) ?? 0]),
     [],
-    [t('Total vendido (Kz)'), e.tiposIngresso.reduce((s, t) => s + t.preco * t.vendidos, 0)],
+    [t('Total vendido (Kz)'), [...porTipo.values()].reduce((s, v) => s + v, 0)],
     [t('Previsão de venda (Kz)'), e.tiposIngresso.reduce((s, t) => s + t.preco * t.lugares, 0)],
   ];
-  const celula = (v: string | number) => `"${String(v).replace(/"/g, '""')}"`;
+  // Um texto começado por =, +, - ou @ seria lido como fórmula pelo Excel.
+  const celula = (v: string | number) => `"${(typeof v === 'string' && /^[=+\-@\t\r]/.test(v) ? `'${v}` : String(v)).replace(/"/g, '""')}"`;
   return { nome: `relatorio-${e.slug}.csv`, csv: '\uFEFF' + linhas.map((l) => l.map(celula).join(';')).join('\r\n') };
 }

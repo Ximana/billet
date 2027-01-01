@@ -1,3 +1,4 @@
+import { limitar } from '@/servidor/limitador';
 import { exigirUtilizadorVerificado } from '@/servidor/autenticacao/sessao';
 import { ErroAplicacao } from '@/servidor/erros';
 import { json, manipulador } from '@/servidor/http';
@@ -14,6 +15,7 @@ export const GET = manipulador(async () => {
 /** Cria a campanha (fica a aguardar pagamento): multipart com `dados` (JSON) e `imagem`. */
 export const POST = manipulador(async (req) => {
   const u = await exigirUtilizadorVerificado();
+  await limitar(`criar-campanha:${u.id}`, 15, 60 * 60_000);
   const form = await req.formData();
   let bruto: unknown;
   try {

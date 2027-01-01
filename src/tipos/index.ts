@@ -144,6 +144,8 @@ export interface Ingresso {
   usado: boolean;
   anulado?: boolean;
   podeReembolso?: boolean;
+  /** Eventos online: só existe para quem tem um ingresso válido. */
+  ligacaoAcesso?: string;
 }
 
 // ---------- Publicidade ----------
@@ -214,6 +216,7 @@ export interface PropostaVista {
   comissao: number;
   valorInfluenciador: number;
   repassadoEm?: string;
+  publicacaoUrl?: string;
   mensagens: MensagemNegociacao[];
   influenciador: Pick<InfluenciadorPublico, 'id' | 'nomeArtistico' | 'nicho' | 'seguidores' | 'foto'>;
   campanha: { id: string; titulo: string; dataInicio: string; local: string };

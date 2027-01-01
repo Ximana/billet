@@ -70,7 +70,7 @@ describe('editar evento', () => {
     muda(v);
     return esquemaEdicao.parse({
       ...v, ingressos: v.ingressos.map((i) => ({ ...i, limiteCompra: i.limite })),
-      descricao: 'Uma descrição nova e suficiente.', contacto: '923456789', email: 'org@teste.ao', iban: `AO06${'1'.repeat(21)}`, videos: [],
+      descricao: 'Uma descrição nova e suficiente.', contacto: '923456789', email: 'org@teste.ao', iban: 'AO06000600009131542530128', videos: [],
     });
   };
 
@@ -80,12 +80,13 @@ describe('editar evento', () => {
     await new Promise((r) => setTimeout(r, 20));
     expect(await editarEvento(evento.slug, dono, d, null, [])).toEqual({ pendente: true });
     let e = await bd.evento.findUniqueOrThrow({ where: { id: evento.id }, include: { tiposIngresso: true } });
-    expect(e.descricao).toBe('Uma descrição nova e suficiente.');
+    expect(e.descricao).toBe('Descrição de teste do evento.'); // a descrição também espera aprovação
     expect(e.tiposIngresso[0].preco).toBe(1000);
     await expect(pedirReembolso(comprador.id, ingressos[0].codigo)).rejects.toThrow('direito');
 
     await decidirAlteracao(evento.slug, true);
     e = await bd.evento.findUniqueOrThrow({ where: { id: evento.id }, include: { tiposIngresso: true } });
+    expect(e.descricao).toBe('Uma descrição nova e suficiente.');
     expect(e.tiposIngresso[0].preco).toBe(2000);
     expect(e.dataInicio.toISOString().slice(0, 10)).toBe('2030-06-01');
     expect((await listarMeusIngressos(comprador.id))[0].podeReembolso).toBe(true);

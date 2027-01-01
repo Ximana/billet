@@ -42,6 +42,7 @@ export async function autenticarUtilizador(email: string, palavraPasse: string):
   const u = await bd.utilizador.findUnique({ where: { email } });
   const valida = await verificarPalavraPasse(palavraPasse, u?.palavraPasseHash ?? HASH_FICTICIO);
   if (!u || !valida) throw new ErroAplicacao('Email ou palavra-passe incorrectos.', 401);
+  if (u.suspensoEm) throw new ErroAplicacao('A sua conta está suspensa. Contacte a Billet.', 403);
   const idioma = await idiomaEscolhido();
   if (idioma && idioma !== u.idioma) await bd.utilizador.update({ where: { id: u.id }, data: { idioma } });
   return paraUtilizador(u);

@@ -33,7 +33,7 @@ export default async function PaginaRepasses({ params }: { params: Promise<{ idi
                   <td><small>{c.iban}</small></td>
                   <td>{formatarKz(c.porPagar.bruto, idioma)}</td>
                   <td>{formatarKz(c.porPagar.comissao, idioma)}</td>
-                  <td><strong>{formatarKz(c.porPagar.liquido, idioma)}</strong></td>
+                  <td><strong>{formatarKz(c.porPagar.liquido, idioma)}</strong>{c.divida > 0 && <><br /><small>{t('Reembolsos a recuperar: {valor}', { valor: formatarKz(c.divida, idioma) })}</small></>}</td>
                   <td>
                     {!c.terminado ? <span className="etiqueta">{t('A aguardar o fim do evento')}</span>
                       : !c.organizador.verificado ? <BotaoAccao url={`/api/admin/utilizadores/${c.organizador.id}/identidade`} rotulo={t('Confirmar identidade')} confirmacao={t('Confirma que verificou o documento do organizador e o titular do IBAN?')} />

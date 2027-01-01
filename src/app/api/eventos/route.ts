@@ -1,3 +1,4 @@
+import { limitar } from '@/servidor/limitador';
 import { exigirUtilizadorVerificado } from '@/servidor/autenticacao/sessao';
 import { ErroAplicacao, proibido } from '@/servidor/erros';
 import { podeCriarEventos } from '@/servidor/piloto';
@@ -25,6 +26,7 @@ export const GET = manipulador(async (req) => {
 export const POST = manipulador(async (req) => {
   const utilizador = await exigirUtilizadorVerificado();
   if (!podeCriarEventos(utilizador)) throw proibido('Estamos numa fase piloto: por agora, só organizadores convidados criam eventos.');
+  await limitar(`criar-evento:${utilizador.id}`, 15, 60 * 60_000);
   const form = await req.formData();
   let bruto: unknown;
   try {

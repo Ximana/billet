@@ -46,6 +46,12 @@ export default async function PaginaGerirEvento({ params }: { params: Promise<{ 
         </div>
       )}
       <h2>{t('Pagamentos da Billet')}</h2>
+      {evento.estado !== 'CANCELADO' && (
+        <div className="compra__accoes">
+          <BotaoModal url={`/api/gestao/eventos/${id}/iban`} rotulo={t('Corrigir IBAN')} titulo={t('Corrigir IBAN')} classe="botao--contorno"
+            texto={t('A identidade do titular volta a ser verificada antes do próximo pagamento.')} campos={[{ nome: 'iban', rotulo: 'IBAN' }]} />
+        </div>
+      )}
       <p>{t('A Billet retém {percentagem}% de cada ingresso vendido e transfere o restante para o seu IBAN depois de o evento terminar.', { percentagem: comissaoIngressos() })}</p>
       {conta && conta.porPagar.bruto > 0 && (
         <ul className="gestao__valores">

@@ -5,7 +5,7 @@ import {
 import { bd, limparBd } from '../ajuda/bd';
 import { emailsEnviados, limparEmails, ultimoEmail } from '../ajuda/emails';
 import { erroDeAsync } from '../ajuda/erros';
-import { criarEventoDemo, criarUtilizador } from '../ajuda/fabricas';
+import { criarEventoDemo, criarUtilizador, tipoDe } from '../ajuda/fabricas';
 
 type Utilizador = Awaited<ReturnType<typeof criarUtilizador>>;
 let dono: Utilizador;
@@ -119,11 +119,12 @@ describe('utilizadores', () => {
 });
 
 describe('resumo', () => {
-  it('soma a receita (pagos + a reembolsar), conta pendências e emails falhados', async () => {
+  it('soma a receita (só vendas pagas, sem o devolvido), conta pendências e emails falhados', async () => {
     const cliente = await criarUtilizador();
+    const tipo = tipoDe(await criarEventoDemo({ donoId: dono.id, estado: 'ARQUIVADO' }));
     const pedido = (estado: 'PAGO' | 'REEMBOLSAR' | 'PENDENTE', total: number) =>
-      bd.pedido.create({ data: { utilizadorId: cliente.id, total, expiraEm: new Date(), estado } });
-    await pedido('PAGO', 10000);
+      bd.pedido.create({ data: { utilizadorId: cliente.id, total, expiraEm: new Date(), estado, itens: { create: [{ tipoIngressoId: tipo.id, quantidade: 2, devolvidos: estado === 'PAGO' ? 1 : 0, precoUnitario: total / 2 }] } } });
+    await pedido('PAGO', 20000);
     await pedido('REEMBOLSAR', 5000);
     await pedido('PENDENTE', 99999); // não conta
     await criarEventoDemo({ donoId: dono.id, estado: 'PENDENTE' });
@@ -131,7 +132,7 @@ describe('resumo', () => {
     await bd.email.create({ data: { para: 'a@b.co', assunto: 'x', html: 'x', texto: 'x', estado: 'FALHADO', tentativas: 5 } });
 
     const r = await obterResumo();
-    expect(r).toMatchObject({ utilizadores: 3, receita: 15000, emailsFalhados: 1, pendencias: { eventos: 1, reembolsos: 1 } });
+    expect(r).toMatchObject({ utilizadores: 3, receita: 10000, emailsFalhados: 1, pendencias: { eventos: 1, reembolsos: 1 } });
     expect(r.eventos).toMatchObject({ PENDENTE: 1, PUBLICADO: 1 });
     expect(await contarPendencias()).toEqual({ eventos: 1, reembolsos: 1, campanhas: 0, influenciadores: 0, lugares: 0 });
   });

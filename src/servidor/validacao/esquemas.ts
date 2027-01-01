@@ -7,6 +7,10 @@ const telemovel = z.string().transform((s) => s.replace(/\s/g, '')).refine((v) =
 const data = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Data inválida.');
 const hora = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Hora inválida.');
 
+const COMUNS = new Set(['password', 'password1', 'password123', 'palavrapasse', 'qwerty123', 'qwertyuiop', 'abc12345', 'iloveyou', 'angola123', 'luanda123', 'billet123', 'billet2027', '1q2w3e4r', 'passw0rd']);
+const palavraPasseNova = z.string().min(8, 'A palavra-passe deve ter pelo menos 8 caracteres.').max(72, 'A palavra-passe é demasiado longa.')
+  .refine((v) => !/^\d+$/.test(v) && !/^(.)\1+$/.test(v) && !COMUNS.has(v.toLowerCase()), 'Essa palavra-passe é demasiado fácil de adivinhar. Misture letras e números.');
+
 const aceitaTermos = z.literal(true, { error: 'Tem de aceitar os termos para continuar.' });
 
 export const esquemaRegisto = z.object({
@@ -14,7 +18,7 @@ export const esquemaRegisto = z.object({
   nome: z.string().trim().min(3, 'Indique o seu nome completo.').max(120),
   email,
   contacto: telemovel,
-  palavraPasse: z.string().min(8, 'A palavra-passe deve ter pelo menos 8 caracteres.').max(72, 'A palavra-passe é demasiado longa.'),
+  palavraPasse: palavraPasseNova,
 });
 
 export const esquemaEntrada = z.object({
@@ -75,6 +79,11 @@ const esquemaTipoIngresso = z.object({
   limiteCompra: z.coerce.number().int().min(1).max(50).default(10),
 });
 
+const iban = z.string().transform((s) => s.replace(/\s/g, '').toUpperCase()).refine((v) => /^AO06\d{21}$/.test(v), 'IBAN inválido (AO06 seguido de 21 dígitos).');
+export const esquemaIban = z.object({ iban });
+export const esquemaSuspensao = z.object({ suspender: z.boolean(), motivo: z.string().trim().max(500).optional() });
+export const esquemaCancelarCache = z.object({ motivo: z.string().trim().min(3, 'Indique o motivo.').max(500) });
+
 const camposEvento = {
   organizador: z.string().trim().min(2, 'Indique o organizador.').max(120),
   nome: z.string().trim().min(3, 'Indique o nome do evento.').max(160),
@@ -82,8 +91,10 @@ const camposEvento = {
   palavrasChave: z.string().max(300).default(''),
   contacto: telemovel,
   email,
-  iban: z.string().transform((s) => s.replace(/\s/g, '').toUpperCase()).refine((v) => /^AO06\d{21}$/.test(v), 'IBAN inválido (AO06 seguido de 21 dígitos).'),
+  iban,
   descricao: z.string().trim().min(10, 'Descreva o evento.').max(5000),
+  ligacaoAcesso: z.string().trim().max(300).optional().transform((v) => v || undefined)
+    .refine((v) => v === undefined || /^https:\/\/[^\s]+\.[^\s]+$/i.test(v), 'Indique uma ligação válida (começa por https://).'),
   /** Vídeos já enviados directamente para o Cloudinary. */
   videos: z.array(z.string().url().max(500)).max(2).default([]),
   ingressos: z.array(esquemaTipoIngresso).min(1, 'Indique pelo menos um tipo de ingresso.').max(20, 'No máximo 20 tipos de ingresso.'),
@@ -107,7 +118,7 @@ export const esquemaRecuperacao = z.object({ email });
 
 export const esquemaRedefinicao = z.object({
   token: z.string().min(20, 'Ligação inválida.').max(100),
-  palavraPasse: z.string().min(8, 'A palavra-passe deve ter pelo menos 8 caracteres.').max(72, 'A palavra-passe é demasiado longa.'),
+  palavraPasse: palavraPasseNova,
 });
 
 export const esquemaDecisao = z.object({
@@ -170,6 +181,7 @@ export const esquemaAccaoProposta = z.discriminatedUnion('accao', [
   z.object({ accao: z.literal('ACEITAR') }),
   z.object({ accao: z.literal('RECUSAR'), texto: textoOpcional(500) }),
   z.object({ accao: z.literal('CANCELAR') }),
+  z.object({ accao: z.literal('PUBLICAR'), ligacao: z.string().trim().max(300).regex(/^https:\/\/[^\s]+\.[^\s]+$/i, 'Indique uma ligação válida (começa por https://).') }),
   z.object({ accao: z.literal('CONTRAPROPOR'), valor: dinheiro(CACHE_MINIMO, CACHE_MAXIMO), texto: textoOpcional(500) }),
   z.object({ accao: z.literal('MENSAGEM'), texto: z.string().trim().min(1, 'Escreva uma mensagem.').max(500) }),
 ]);
@@ -220,7 +232,6 @@ export const esquemaDecisaoEspaco = z.object({
 export const esquemaEstadoEspaco = z.object({ accao: z.enum(['ARQUIVAR', 'REACTIVAR']) });
 
 // ---------- conta e administração ----------
-const palavraPasseNova = z.string().min(8, 'A palavra-passe deve ter pelo menos 8 caracteres.').max(72, 'A palavra-passe é demasiado longa.');
 const motivo = z.string().trim().min(3, 'Indique o motivo.').max(500);
 
 export const esquemaConta = z.discriminatedUnion('accao', [

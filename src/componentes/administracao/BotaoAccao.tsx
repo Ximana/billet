@@ -8,7 +8,7 @@ import { useT } from '@/i18n/cliente';
 interface Props {
   url: string;
   rotulo: string;
-  metodo?: 'POST' | 'PATCH';
+  metodo?: 'POST' | 'PATCH' | 'DELETE';
   corpo?: unknown;
   classe?: string;
   /** Pergunta de confirmação antes de executar. */

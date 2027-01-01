@@ -68,7 +68,7 @@ function moldura(original: Corpo): { html: string; texto: string } {
 const primeiroNome = (nome: string) => nome.trim().split(/\s+/)[0];
 
 export interface IngressoEmail {
-  titulo: string; tipo: string; codigo: string; local: string; periodo: string; horario: string;
+  titulo: string; tipo: string; codigo: string; ligacaoAcesso?: string | null; local: string; periodo: string; horario: string;
   /** PNG do QR em base64 (sem prefixo data:). */
   qrBase64: string;
 }
@@ -96,13 +96,13 @@ export const modelos = {
     const blocos = d.ingressos.map((i) => `
 <table cellpadding="0" cellspacing="0" width="100%" style="margin:0 0 14px;background:#fdca00;border-radius:14px"><tr>
 <td style="padding:14px 16px;font-size:14px;color:#000"><strong style="font-size:16px">${esc(i.titulo)}</strong><br>${esc(tr(i.local))} · ${esc(i.periodo)}<br>${esc(tr(i.horario))} · ${esc(tr(`Ingresso ${i.tipo}`))}<br>
-<span style="display:inline-block;margin-top:6px;background:#fff;border-radius:6px;padding:2px 8px;font-family:monospace">${esc(i.codigo)}</span></td>
+${i.ligacaoAcesso ? `<a href="${esc(i.ligacaoAcesso)}">${esc(tr('Assistir online'))}</a><br>` : ''}<span style="display:inline-block;margin-top:6px;background:#fff;border-radius:6px;padding:2px 8px;font-family:monospace">${esc(i.codigo)}</span></td>
 <td width="120" align="right" style="padding:10px"><img src="cid:qr-${esc(i.codigo)}" width="100" height="100" alt="QR ${esc(i.codigo)}" style="background:#fff;border-radius:8px;display:block"></td></tr></table>`).join('');
     const { html, texto } = moldura({
       titulo: 'Pagamento confirmado',
       linhas: [d.porta ? 'Olá.' : `Olá, ${primeiroNome(d.nome)}.`, `Recebemos o seu pagamento de ${formatarKz(d.total)}. Aqui estão os seus ingressos; apresente o código QR à entrada.`],
       extraHtml: blocos,
-      extraTexto: d.ingressos.map((i) => `• ${i.titulo} — ${i.tipo} — ${tr(i.local)}, ${i.periodo}, ${tr(i.horario)}\n  ${tr('Código')}: ${i.codigo}\n  ${tr('Bilhete')}: ${ligacao(`/bilhete/${i.codigo}`)}`).join('\n'),
+      extraTexto: d.ingressos.map((i) => `• ${i.titulo} — ${i.tipo} — ${tr(i.local)}, ${i.periodo}, ${tr(i.horario)}\n  ${tr('Código')}: ${i.codigo}\n  ${tr('Bilhete')}: ${ligacao(`/bilhete/${i.codigo}`)}${i.ligacaoAcesso ? `\n  ${tr('Assistir online')}: ${i.ligacaoAcesso}` : ''}`).join('\n'),
       accao: d.porta
         ? { rotulo: 'Abrir o bilhete', url: ligacao(`/bilhete/${d.ingressos[0]?.codigo}`) }
         : { rotulo: 'Ver os meus ingressos', url: ligacao('/meus-ingressos') },

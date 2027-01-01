@@ -104,7 +104,8 @@ export async function criarPedido(utilizadorId: string, itens: ItemPedido[], opc
     // Os ingressos gratuitos não passam pelo pagamento: o limite por compra passa a ser por conta.
     if (!opcoes.porta) {
       for (const { tipo, quantidade } of resolvidos.filter((r) => r.tipo.preco === 0)) {
-        const jaTem = await tx.ingresso.count({ where: { utilizadorId, tipoIngressoId: tipo.id, origem: 'COMPRA' } });
+        // Conta pelo comprador e não pelo dono actual: transferir ingressos não devolve o direito a pedir mais.
+        const jaTem = await tx.ingresso.count({ where: { pedido: { utilizadorId, porta: false }, tipoIngressoId: tipo.id, origem: 'COMPRA' } });
         if (jaTem + quantidade > tipo.limiteCompra) throw new ErroAplicacao(`Máximo de ${tipo.limiteCompra} ingressos gratuitos «${tipo.nome}» por conta.`, 422);
       }
     }

@@ -29,6 +29,7 @@ export async function iniciarPagamentoPublicidade(utilizadorId: string, dados: D
     const c = await bd.campanha.findFirst({ where: { id: dados.id, donoId: utilizadorId } });
     if (!c) throw naoEncontrado('Campanha não encontrada.');
     if (c.estado !== 'AGUARDA_PAGAMENTO') throw conflito('Esta campanha já foi paga.');
+    if (c.dataFim.toISOString().slice(0, 10) < new Date().toISOString().slice(0, 10)) throw conflito('O evento já terminou.');
     campanhaId = c.id; montante = c.preco; descricao = `Billet — publicidade ${c.titulo}`;
   } else {
     const p = await bd.proposta.findFirst({ where: { id: dados.id, campanha: { donoId: utilizadorId } }, include: { campanha: true } });

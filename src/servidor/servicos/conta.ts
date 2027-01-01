@@ -63,11 +63,17 @@ export async function confirmarAlteracaoEmail(token: string) {
 export async function historicoPedidos(id: string) {
   const l = await bd.pedido.findMany({
     where: { utilizadorId: id, porta: false, estado: { not: 'EXPIRADO' } }, orderBy: { criadoEm: 'desc' }, take: 100,
-    include: { itens: { include: { tipoIngresso: { include: { evento: { select: { titulo: true } } } } } } },
+    include: {
+      itens: { include: { tipoIngresso: { include: { evento: { select: { titulo: true } } } } } },
+      pagamentos: { where: { estado: 'PENDENTE', metodo: 'REFERENCIA', expiraEm: { gt: new Date() } }, orderBy: { criadoEm: 'desc' }, take: 1 },
+    },
   });
   return l.map((p) => ({
     id: p.id, estado: p.estado, total: p.total, criadoEm: p.criadoEm.toISOString(),
     itens: p.itens.map((i) => `${i.quantidade}× ${i.tipoIngresso.nome} — ${i.tipoIngresso.evento.titulo}`),
+    porPagar: p.estado === 'PENDENTE' && p.pagamentos[0]?.referencia
+      ? { entidade: p.pagamentos[0].entidade ?? '', referencia: p.pagamentos[0].referencia, ate: p.pagamentos[0].expiraEm.toISOString() }
+      : null,
   }));
 }
 
@@ -106,9 +112,14 @@ export async function eliminarConta(id: string, palavraPasse: string) {
   if (campanhas) throw conflito('Tem campanhas de publicidade a decorrer.');
   if (contas.some((c) => c.organizador.id === id && c.porPagar.liquido > 0)) throw conflito('Tem valores de vendas por receber.');
 
+  const cachesPorReceber = await bd.proposta.count({ where: { estado: 'PAGA', repassadoEm: null, influenciador: { utilizadorId: id } } });
+  if (cachesPorReceber) throw conflito('Tem cachês por receber.');
+
   const publicados = await bd.evento.findMany({ where: { donoId: id, estado: 'PUBLICADO' }, select: { slug: true } });
   await bd.$transaction([
     bd.evento.updateMany({ where: { donoId: id, estado: { in: ['PUBLICADO', 'PENDENTE'] } }, data: { estado: 'ARQUIVADO', destaque: false } }),
+    bd.evento.updateMany({ where: { donoId: id }, data: { emailOrganizador: '', contactoOrganizador: '' } }),
+    bd.campanha.updateMany({ where: { donoId: id }, data: { emailOrganizador: '', contactoOrganizador: '' } }),
     bd.espaco.updateMany({ where: { donoId: id }, data: { estado: 'ARQUIVADO', contacto: '', email: '' } }),
     bd.influenciador.updateMany({ where: { utilizadorId: id }, data: { estado: 'SUSPENSO', nomeArtistico: 'Conta eliminada', descricao: '', instagram: null, tiktok: null, youtube: null, facebook: null, foto: null } }),
     bd.verificacaoEmail.deleteMany({ where: { utilizadorId: id } }),

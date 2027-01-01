@@ -6,7 +6,7 @@ import { bd } from '../bd';
 import { conflito, naoEncontrado, proibido } from '../erros';
 import { enviarEmail, modelos, reenviarEmail } from '../email';
 import { invalidarCatalogo } from '../cache/invalidar';
-import { incluirEvento, paraEvento } from './eventos';
+import { eventoTerminado, incluirEvento, paraEvento } from './eventos';
 import { listarDevolucoesDeIngressos, marcarDevolucaoFeita } from './anulacoes';
 
 type EstadoEvento = 'PENDENTE' | 'PUBLICADO' | 'RECUSADO' | 'ARQUIVADO' | 'CANCELADO';
@@ -35,12 +35,13 @@ export async function obterResumo() {
     bd.utilizador.count(),
     bd.evento.groupBy({ by: ['estado'], _count: true }),
     bd.ingresso.count(),
-    bd.pedido.aggregate({ where: { estado: { in: ['PAGO', 'REEMBOLSAR'] } }, _sum: { total: true } }),
+    bd.$queryRaw<{ total: bigint | null }[]>`SELECT SUM((i."quantidade" - i."devolvidos") * i."precoUnitario") AS total
+      FROM "ItemPedido" i JOIN "Pedido" p ON p."id" = i."pedidoId" WHERE p."estado" = 'PAGO'`,
     contarPendencias(),
     bd.email.count({ where: { estado: 'FALHADO' } }),
   ]);
   const eventos = Object.fromEntries(porEstado.map((g) => [g.estado, g._count])) as Partial<Record<EstadoEvento, number>>;
-  return { utilizadores, eventos, ingressos, receita: receita._sum.total ?? 0, pendencias, emailsFalhados };
+  return { utilizadores, eventos, ingressos, receita: Number(receita[0]?.total ?? 0), pendencias, emailsFalhados };
 }
 
 // ---------- eventos ----------
@@ -65,9 +66,14 @@ const TRANSICOES: Record<'PUBLICADO' | 'RECUSADO' | 'ARQUIVADO', EstadoEvento[]>
 };
 
 export async function decidirEvento(slug: string, decisao: 'PUBLICADO' | 'RECUSADO' | 'ARQUIVADO', motivo?: string) {
-  const e = await bd.evento.findUnique({ where: { slug }, include: { dono: true } });
+  const e = await bd.evento.findUnique({ where: { slug }, include: { dono: true, sessoes: true } });
   if (!e) throw naoEncontrado('Evento não encontrado.');
   if (!TRANSICOES[decisao].includes(e.estado)) throw conflito('Esta decisão já não se aplica ao estado actual do evento.');
+
+  // Arquivar não avisa nem reembolsa ninguém: com ingressos por usar, o caminho é cancelar.
+  if (decisao === 'ARQUIVADO' && !eventoTerminado(e.sessoes, e.dataFim ?? e.dataInicio) && (await bd.ingresso.count({ where: { eventoId: e.id, anuladoEm: null } }))) {
+    throw conflito('Este evento tem ingressos válidos. Use «Cancelar evento» para avisar e reembolsar os compradores.');
+  }
 
   const r = await bd.evento.updateMany({
     where: { id: e.id, estado: e.estado },
@@ -169,7 +175,7 @@ export async function listarUtilizadores(termo = '', pagina = 1) {
   });
   return lista.map((u) => ({
     id: u.id, nome: u.nome, email: u.email, contacto: u.contacto ?? '', papel: u.papel, emailVerificado: !!u.emailVerificadoEm,
-    criadoEm: u.criadoEm.toISOString(), ingressos: u._count.ingressos, eventos: u._count.eventos,
+    criadoEm: u.criadoEm.toISOString(), suspenso: !!u.suspensoEm, verificado: !!u.identidadeVerificadaEm, ingressos: u._count.ingressos, eventos: u._count.eventos,
   }));
 }
 
@@ -193,4 +199,29 @@ export async function listarEmails(estado?: 'PENDENTE' | 'A_ENVIAR' | 'ENVIADO' 
 export async function reenviar(id: string) {
   if (!(await bd.email.findUnique({ where: { id }, select: { id: true } }))) throw naoEncontrado('Email não encontrado.');
   return reenviarEmail(id);
+}
+
+/** Bloqueia (ou desbloqueia) uma conta: termina as sessões, pára as vendas dos seus eventos e esconde o que publicou. */
+export async function suspenderConta(id: string, suspender: boolean, actorId: string) {
+  const u = await bd.utilizador.findUnique({ where: { id } });
+  if (!u) throw naoEncontrado('Utilizador não encontrado.');
+  if (id === actorId || u.papel === 'ADMIN') throw proibido('Não pode suspender um administrador.');
+  if (!suspender) {
+    await bd.utilizador.update({ where: { id }, data: { suspensoEm: null } });
+    return;
+  }
+  const eventos = await bd.evento.findMany({ where: { donoId: id, estado: 'PUBLICADO' }, select: { slug: true } });
+  const espacos = await bd.espaco.findMany({ where: { donoId: id, estado: { not: 'ARQUIVADO' } }, select: { id: true, estado: true } });
+  await bd.$transaction([
+    bd.utilizador.update({ where: { id }, data: { suspensoEm: new Date(), sessoesDesde: new Date(), identidadeVerificadaEm: null } }),
+    bd.evento.updateMany({ where: { donoId: id, estado: 'PUBLICADO' }, data: { vendasEncerradas: true, destaque: false } }),
+    bd.influenciador.updateMany({ where: { utilizadorId: id }, data: { estado: 'SUSPENSO' } }),
+    ...espacos.map((e) => bd.espaco.update({ where: { id: e.id }, data: { estado: 'ARQUIVADO', arquivadoDe: e.estado } })),
+  ]);
+  eventos.forEach((e) => invalidarCatalogo(e.slug));
+}
+
+export async function retirarVerificacao(id: string) {
+  const r = await bd.utilizador.updateMany({ where: { id }, data: { identidadeVerificadaEm: null } });
+  if (r.count === 0) throw naoEncontrado('Utilizador não encontrado.');
 }

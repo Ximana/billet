@@ -27,6 +27,7 @@ export default async function PaginaBilhete({ params }: { params: Promise<{ idio
         {/* SVG gerado no servidor a partir do código validado (BLT-XXXXXXXXXX). */}
         <div className="bilhete__qr" role="img" aria-label={t('Código QR {codigo}', { codigo: b.codigo })} dangerouslySetInnerHTML={{ __html: b.qrSvg }} />
         <code className="bilhete__codigo">{b.codigo}</code>
+        {b.ligacaoAcesso && <p><a className="botao botao--pequeno botao--verde" href={b.ligacaoAcesso} target="_blank" rel="noopener noreferrer">{t('Assistir online')}</a></p>}
         {b.anulado ? <p className="bilhete__estado bilhete__estado--usado" role="status">{t('Este ingresso foi anulado.')}</p> : b.usado
           ? <p className="bilhete__estado bilhete__estado--usado" role="status">{t('Este ingresso já foi utilizado.')}</p>
           : <p className="bilhete__estado" role="status">{t('Apresente este código QR à entrada. Só pode ser usado uma vez.')}</p>}

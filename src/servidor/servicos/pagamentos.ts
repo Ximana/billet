@@ -2,6 +2,8 @@ import 'server-only';
 import type { Pagamento as PagamentoBD } from '@prisma/client';
 import type { MetodoPagamento, Pagamento } from '@/tipos';
 import { bd } from '../bd';
+import { enviarEmail, modelos } from '../email';
+import { formatarKz } from '@/utilitarios/formatar';
 import { conflito, naoEncontrado } from '../erros';
 import { obterFornecedor, type EstadoExterno } from '../pagamentos/fornecedor';
 import { confirmarPedido, expirarSeVencido } from './pedidos';
@@ -57,11 +59,23 @@ export async function iniciarPagamento(utilizadorId: string, dados: Dados): Prom
           : {}),
       },
     });
+    // A referência paga-se mais tarde, muitas vezes noutro sítio: tem de ficar no email.
+    if (actualizado.referencia) await enviarReferencia(utilizadorId, actualizado);
     return paraPagamento(actualizado);
   } catch (e) {
     await bd.pagamento.update({ where: { id: criado.id }, data: { estado: 'FALHADO' } });
     throw e;
   }
+}
+
+async function enviarReferencia(utilizadorId: string, p: PagamentoBD) {
+  const u = await bd.utilizador.findUniqueOrThrow({ where: { id: utilizadorId } });
+  await enviarEmail(u.email, () => modelos.aviso({
+    nome: u.nome, assunto: 'Dados para pagar os seus ingressos', titulo: 'Referência de pagamento',
+    linhas: [`Entidade: ${p.entidade}.`, `Referência: ${p.referencia}.`, `Valor: ${formatarKz(p.montante)}.`,
+      `Pague até ${p.expiraEm.toLocaleString('pt-AO', { timeZone: 'Africa/Luanda' })}. Depois desse prazo os lugares são libertados.`],
+    accao: { rotulo: 'Ver os meus pedidos', caminho: '/conta' },
+  }));
 }
 
 /** Ingressos de 0 Kz: emitidos de imediato, sem fornecedor de pagamentos. */

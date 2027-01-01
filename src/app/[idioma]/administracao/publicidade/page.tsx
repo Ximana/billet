@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { BotaoAccao } from '@/componentes/administracao/BotaoAccao';
+import { BotaoModal } from '@/componentes/ui/BotaoModal';
 import { BotaoDecidirComMotivo } from '@/componentes/administracao/BotaoDecidirComMotivo';
 import { exigirAdminPagina } from '@/servidor/autenticacao/sessao';
 import { listarCampanhasAdmin, listarRepasses } from '@/servidor/servicos/campanhas';
@@ -36,7 +37,7 @@ export default async function PaginaPublicidadeAdmin({ params, searchParams }: {
 
       {aba === 'REPASSES' ? (
         repasses.length === 0 ? <p className="vazio">{t('Ainda não há cachês pagos.')}</p> : (
-          <table className="tabela">
+          <div className="tabela-rolavel"><table className="tabela">
             <thead><tr><th>{t('Campanha')}</th><th>{t('Influenciador')}</th><th>{t('Cachê pago')}</th><th>{t('Comissão Billet')}</th><th>{t('A repassar')}</th><th><span className="so-leitores">{t('Acção')}</span></th></tr></thead>
             <tbody>
               {repasses.map((r) => (
@@ -44,11 +45,19 @@ export default async function PaginaPublicidadeAdmin({ params, searchParams }: {
                   <td>{r.campanha}</td>
                   <td>{r.influenciador}{r.contacto && <><br /><small>{r.contacto}</small></>}</td>
                   <td>{formatarKz(r.cache, idioma)}</td><td>{formatarKz(r.comissao, idioma)}</td><td><strong>{formatarKz(r.aRepassar, idioma)}</strong></td>
-                  <td>{r.repassadoEm ? t('Repassado em {valor}', { valor: formatarDataHora(r.repassadoEm, idioma) }) : <BotaoAccao url={`/api/admin/propostas/${r.propostaId}/repasse`} rotulo={t('Marcar repassado')} confirmacao={t('Confirma que {valor} foram enviados a {influenciador}?', { valor: formatarKz(r.aRepassar, idioma), influenciador: r.influenciador })} />}</td>
+                  <td>
+                    {r.publicacaoUrl ? <p><a href={r.publicacaoUrl} target="_blank" rel="noopener noreferrer nofollow">{t('Ver publicação')}</a></p> : <p><small>{t('Sem publicação indicada')}</small></p>}
+                    {r.repassadoEm ? t('Repassado em {valor}', { valor: formatarDataHora(r.repassadoEm, idioma) }) : (
+                      <>
+                        {r.publicacaoUrl && <BotaoAccao url={`/api/admin/propostas/${r.propostaId}/repasse`} rotulo={t('Marcar repassado')} confirmacao={t('Confirma que {valor} foram enviados a {influenciador}?', { valor: formatarKz(r.aRepassar, idioma), influenciador: r.influenciador })} />}
+                        <BotaoModal url={`/api/admin/propostas/${r.propostaId}/cancelar`} rotulo={t('Cancelar e reembolsar')} titulo={t('Cancelar e reembolsar')} classe="botao--vermelho" campos={[{ nome: 'motivo', rotulo: t('Motivo'), tipo: 'textarea' }]} />
+                      </>
+                    )}
+                  </td>
                 </tr>
               ))}
             </tbody>
-          </table>
+          </table></div>
         )
       ) : campanhas.length === 0 ? <p className="vazio">{t('Nenhuma campanha neste estado.')}</p> : (
         <ul className="admin__lista">
@@ -69,6 +78,7 @@ export default async function PaginaPublicidadeAdmin({ params, searchParams }: {
                   <div className="admin__accoes">
                     {c.estado === 'EM_ANALISE' && <BotaoAccao url={`/api/admin/campanhas/${c.id}/decisao`} corpo={{ decisao: 'ACTIVA' }} rotulo={t('Aprovar e activar')} />}
                     {c.estado === 'EM_ANALISE' && <BotaoDecidirComMotivo url={`/api/admin/campanhas/${c.id}/decisao`} decisao="RECUSADA" rotulo={t('Recusar')} titulo={t('Recusar «{titulo}»', { titulo: c.titulo })} aviso={t('O motivo será enviado por email ao organizador. Lembre-se de devolver o valor pago.')} />}
+                    {c.estado === 'ACTIVA' && <BotaoDecidirComMotivo url={`/api/admin/campanhas/${c.id}/decisao`} decisao="RECUSADA" rotulo={t('Retirar anúncio')} titulo={t('Retirar «{titulo}»', { titulo: c.titulo })} aviso={t('O motivo será enviado por email ao organizador. Lembre-se de devolver o valor pago.')} />}
                     {c.estado === 'ACTIVA' && <Link href={`/anuncios/${c.id}`} className="botao botao--pequeno botao--contorno">{t('Ver anúncio')}</Link>}
                     {c.estado === 'ACTIVA' && c.redesPublicadas < c.redesIncluidas && <BotaoAccao url={`/api/admin/campanhas/${c.id}/redes`} rotulo={t('+1 publicação nas redes')} classe="botao--amarelo" />}
                   </div>

@@ -16,6 +16,7 @@ export function NegociacaoProposta({ proposta: p }: { proposta: PropostaVista })
   const router = useRouter();
   const [valor, setValor] = useState('');
   const [texto, setTexto] = useState('');
+  const [ligacao, setLigacao] = useState(p.publicacaoUrl ?? '');
   const [erro, setErro] = useState('');
   const [aTrabalhar, setATrabalhar] = useState(false);
   const publicitador = p.eu === 'PUBLICITADOR';
@@ -67,6 +68,16 @@ export function NegociacaoProposta({ proposta: p }: { proposta: PropostaVista })
 
       {p.repassadoEm && <p className="pub-sucesso">{t('Cachê repassado ao influenciador em {valor}.', { valor: formatarDataHora(p.repassadoEm, idioma) })}</p>}
       {p.estado === 'PAGA' && !p.repassadoEm && <p className="pub-ajuda">{t('Cachê pago. A Billet repassa {valor} ao influenciador.', { valor: formatarKz(p.valorInfluenciador, idioma) })}</p>}
+
+      {p.publicacaoUrl && <p><a href={p.publicacaoUrl} target="_blank" rel="noopener noreferrer nofollow">{t('Ver publicação')}</a></p>}
+      {p.estado === 'PAGA' && !p.repassadoEm && !publicitador && (
+        <div className="pub-proposta__accoes">
+          <label className="pub-campo"><span>{t('Link da publicação (necessário para receber)')}</span>
+            <input type="url" inputMode="url" placeholder="https://" value={ligacao} onChange={(e) => setLigacao(e.target.value)} />
+          </label>
+          <button type="button" className="botao botao--pequeno botao--verde" disabled={aTrabalhar || !ligacao.trim()} onClick={() => enviar({ accao: 'PUBLICAR', ligacao: ligacao.trim() }, false)}>{t('Guardar publicação')}</button>
+        </div>
+      )}
 
       {!encerrada && (
         <div className="pub-proposta__accoes">

@@ -12,12 +12,12 @@ import { extrairCodigo } from './ingressos';
 type Tx = Prisma.TransactionClient;
 
 /** Regista o dinheiro a devolver de um pedido (à porta, o contacto é o do comprador e não o do organizador). */
-export async function criarDevolucao(tx: Tx, pedidoId: string, eventoId: string, montante: number, motivo: string) {
+export async function criarDevolucao(tx: Tx, pedidoId: string, eventoId: string, montante: number, motivo: string, dividaOrganizador = 0) {
   if (montante <= 0) return;
   const p = await tx.pedido.findUniqueOrThrow({ where: { id: pedidoId }, include: { utilizador: true } });
   await tx.devolucao.create({
     data: {
-      pedidoId, eventoId, montante, motivo,
+      pedidoId, eventoId, montante, motivo, dividaOrganizador,
       nome: p.porta ? 'Venda à porta' : p.utilizador.nome,
       email: p.porta ? p.emailComprador : p.utilizador.email,
       contacto: p.porta ? p.contactoComprador : p.utilizador.contacto,
@@ -27,7 +27,7 @@ export async function criarDevolucao(tx: Tx, pedidoId: string, eventoId: string,
 
 /** Anula ingressos (dentro de uma transacção), devolve os lugares e, se pedido, regista os reembolsos. */
 export async function anularNaTransaccao(tx: Tx, ids: string[], motivo: string, reembolsar: boolean) {
-  const totais = new Map<string, { pedidoId: string; eventoId: string; montante: number }>();
+  const totais = new Map<string, { pedidoId: string; eventoId: string; montante: number; divida: number }>();
   let anulados = 0;
   for (const id of ids) {
     const r = await tx.ingresso.updateMany({ where: { id, anuladoEm: null }, data: { anuladoEm: new Date(), anulacaoMotivo: motivo } });
@@ -45,11 +45,13 @@ export async function anularNaTransaccao(tx: Tx, ids: string[], motivo: string, 
     if (!item) continue;
     await tx.itemPedido.update({ where: { id: item.id }, data: { devolvidos: { increment: 1 } } });
     const chave = `${i.pedidoId}:${i.eventoId}`;
-    const t = totais.get(chave) ?? { pedidoId: i.pedidoId, eventoId: i.eventoId, montante: 0 };
+    const t = totais.get(chave) ?? { pedidoId: i.pedidoId, eventoId: i.eventoId, montante: 0, divida: 0 };
     t.montante += item.precoUnitario;
+    // O organizador já recebeu a sua parte deste ingresso.
+    if (item.repasseId) t.divida += item.precoUnitario - Math.round((item.precoUnitario * item.comissaoPercentagem) / 100);
     totais.set(chave, t);
   }
-  for (const t of totais.values()) await criarDevolucao(tx, t.pedidoId, t.eventoId, t.montante, motivo);
+  for (const t of totais.values()) await criarDevolucao(tx, t.pedidoId, t.eventoId, t.montante, motivo, t.divida);
   return anulados;
 }
 

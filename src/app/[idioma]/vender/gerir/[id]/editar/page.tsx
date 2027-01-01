@@ -22,7 +22,7 @@ export default async function PaginaEditarEvento({ params }: { params: Promise<{
     throw erro;
   });
   if (e.estado === 'CANCELADO') notFound();
-  const { organizador, nome, palavrasChave, contacto, email, descricao, iban } = e;
+  const { organizador, nome, palavrasChave, contacto, email, descricao, iban, ligacaoAcesso } = e;
   return (
     <section className="contentor">
       <p className="migalhas"><Link href={`/vender/gerir/${id}`}>{nome}</Link> / {t('Editar')}</p>
@@ -30,7 +30,7 @@ export default async function PaginaEditarEvento({ params }: { params: Promise<{
       {e.pendente && <p className="aviso">{t('Há alterações à espera de aprovação. Se guardar de novo, substitui-as.')}</p>}
       <FormularioCriarEvento categorias={await listarCategorias()} comissao={comissaoIngressos()} edicao={{
         slug: id, publicado: e.estado === 'PUBLICADO' || e.estado === 'ARQUIVADO', imagem: e.imagem,
-        campos: { organizador, nome, palavrasChave, contacto, email, descricao, iban }, sessoes: e.sessoes, ingressos: e.ingressos,
+        campos: { organizador, nome, palavrasChave, contacto, email, descricao, iban, ligacaoAcesso }, sessoes: e.sessoes, ingressos: e.ingressos,
       }} />
     </section>
   );

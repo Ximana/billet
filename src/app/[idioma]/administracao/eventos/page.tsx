@@ -48,6 +48,17 @@ export default async function PaginaEventosAdmin({ params, searchParams }: { sea
                 <p>{a.dono}</p>
                 <p><strong>{tr('Antes')}:</strong> {a.antes.join(' | ')}</p>
                 <p><strong>{tr('Depois')}:</strong> {a.depois.join(' | ')}</p>
+                {a.organizador && <p><strong>{tr('Organizador')}:</strong> {a.organizador.antes} → {a.organizador.depois}</p>}
+                {a.descricao && (
+                  <details open>
+                    <summary>{tr('Descrição nova')}</summary>
+                    <p className="gaveta__texto">{a.descricao.depois}</p>
+                  </details>
+                )}
+                {a.ligacao !== null && <p><strong>{tr('Link de acesso')}:</strong> {a.ligacao || '—'}</p>}
+                {a.ficheiros.length > 0 && (
+                  <p><strong>{tr('Ficheiros novos')}:</strong> {a.ficheiros.map((u, k) => <a key={u} href={u} target="_blank" rel="noopener noreferrer"> [{k + 1}] </a>)}</p>
+                )}
                 <div className="admin__accoes">
                   <BotaoAccao url={`/api/admin/eventos/${a.slug}/alteracao`} corpo={{ aprovar: true }} rotulo={tr('Aprovar')} />
                   <BotaoModal url={`/api/admin/eventos/${a.slug}/alteracao`} extra={{ aprovar: false }} rotulo={tr('Recusar')} titulo={tr('Recusar')} classe="botao--vermelho" campos={[{ nome: 'motivo', rotulo: tr('Motivo'), tipo: 'textarea' }]} />
@@ -78,7 +89,7 @@ export default async function PaginaEventosAdmin({ params, searchParams }: { sea
                   {estado === 'PENDENTE' && <BotaoRecusar slug={e.id} titulo={e.titulo} />}
                   {estado === 'PUBLICADO' && (
                     <BotaoAccao url={`/api/admin/eventos/${e.id}/decisao`} corpo={{ decisao: 'ARQUIVADO' }} rotulo={tr('Arquivar')} classe="botao--vermelho"
-                      confirmacao={tr('Arquivar o evento? Deixa de estar visível e à venda (os ingressos já emitidos continuam válidos).')} />
+                      confirmacao={tr('Arquivar o evento? Deixa de estar visível e à venda. Só é possível sem ingressos por usar.')} />
                   )}
                   {estado === 'PUBLICADO' && <BotaoAccao url={`/api/admin/eventos/${e.id}/destaque`} corpo={{ destaque: !destaque }} rotulo={destaque ? tr('Tirar destaque') : tr('Destacar')} classe="botao--amarelo" />}
                   {estado !== 'CANCELADO' && !e.terminado && (

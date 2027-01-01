@@ -35,6 +35,8 @@ const incluirEvento = () => ({
   tiposIngresso: { include: { itens: { where: porRepassar() } } },
 });
 
+const dividasDe = (donoId: string) => ({ dividaOrganizador: { gt: 0 }, dividaDescontadaEm: null, evento: { donoId } });
+
 async function carregar(where: { id?: string; donoId?: string; slug?: string }) {
   const eventos = await bd.evento.findMany({
     where: { ...where, OR: [{ repasses: { some: {} } }, { tiposIngresso: { some: { itens: { some: porRepassar() } } } }] },
@@ -45,8 +47,19 @@ async function carregar(where: { id?: string; donoId?: string; slug?: string }) 
     terminado: eventoTerminado(e.sessoes, e.dataFim ?? e.dataInicio),
     organizador: { id: e.dono.id, nome: e.dono.nome, email: e.dono.email, verificado: !!e.dono.identidadeVerificadaEm },
     porPagar: somar(e.tiposIngresso.flatMap((t) => t.itens)),
+    divida: 0,
     pagos: e.repasses.map((r) => ({ id: r.id, bruto: r.bruto, comissao: r.comissao, liquido: r.liquido, comprovativo: r.comprovativo, pagoEm: r.pagoEm.toISOString() })),
   }));
+  // Reembolsos de ingressos cujo valor o organizador já recebeu: descontam-se no próximo pagamento que os cubra.
+  const dividas = new Map<string, number>();
+  for (const dono of new Set(eventos.map((e) => e.donoId))) {
+    dividas.set(dono, (await bd.devolucao.aggregate({ where: dividasDe(dono), _sum: { dividaOrganizador: true } }))._sum.dividaOrganizador ?? 0);
+  }
+  for (const c of contas) {
+    const divida = dividas.get(c.organizador.id) ?? 0;
+    if (divida > 0 && c.porPagar.liquido >= divida) c.porPagar = { ...c.porPagar, liquido: c.porPagar.liquido - divida };
+    c.divida = divida;
+  }
   // Vendas totalmente devolvidas não deixam nada por pagar.
   return contas.filter((c) => c.porPagar.bruto > 0 || c.pagos.length > 0);
 }
@@ -74,6 +87,12 @@ export async function registarRepasse(eventoId: string, comprovativo: string, va
     const itens = await tx.itemPedido.findMany({ where: { ...porRepassar(), tipoIngresso: { eventoId } } });
     const v = somar(itens);
     if (v.bruto === 0) throw conflito('Não há valores por repassar neste evento.');
+    const dividas = await tx.devolucao.findMany({ where: dividasDe(evento.donoId) });
+    const divida = dividas.reduce((s, d) => s + d.dividaOrganizador, 0);
+    if (divida > 0 && v.liquido >= divida) {
+      v.liquido -= divida;
+      await tx.devolucao.updateMany({ where: { id: { in: dividas.map((d) => d.id) } }, data: { dividaDescontadaEm: new Date() } });
+    }
     // O administrador transferiu o valor que viu no ecrã: tem de ser o mesmo que se vai registar.
     if (v.liquido !== valorEsperado) throw conflito('Os valores mudaram entretanto. Actualize a página.');
     const criado = await tx.repasse.create({ data: { eventoId, organizadorId: evento.donoId, ...v, iban: evento.iban, comprovativo } });
@@ -83,7 +102,7 @@ export async function registarRepasse(eventoId: string, comprovativo: string, va
 
   await enviarEmail(evento.dono.email, () => modelos.aviso({
     nome: evento.dono.nome, assunto: `Pagamento enviado: ${evento.titulo}`, titulo: 'O valor das vendas foi transferido',
-    linhas: [`Transferimos ${formatarKz(repasse.liquido)} referentes a «${evento.titulo}» (vendas de ${formatarKz(repasse.bruto)} menos ${formatarKz(repasse.comissao)} de comissão da Billet).`, `Comprovativo: ${comprovativo}`],
+    linhas: [`Transferimos ${formatarKz(repasse.liquido)} referentes a «${evento.titulo}» (vendas de ${formatarKz(repasse.bruto)} menos ${formatarKz(repasse.comissao)} de comissão da Billet).`, ...(repasse.bruto - repasse.comissao > repasse.liquido ? [`Foram descontados ${formatarKz(repasse.bruto - repasse.comissao - repasse.liquido)} de reembolsos de ingressos já transferidos.`] : []), `Comprovativo: ${comprovativo}`],
   }));
   return { id: repasse.id };
 }

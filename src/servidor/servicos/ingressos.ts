@@ -25,7 +25,7 @@ export async function listarMeusIngressos(utilizadorId: string, pagina = 1): Pro
     where: { utilizadorId },
     select: {
       codigo: true, origem: true, usadoEm: true, anuladoEm: true, criadoEm: true, utilizadorId: true, pedido: { select: { utilizadorId: true } },
-      evento: { select: { slug: true, titulo: true, local: true, dataInicio: true, dataFim: true, horario: true, estado: true, alteradoEm: true } },
+      evento: { select: { slug: true, titulo: true, local: true, dataInicio: true, dataFim: true, horario: true, estado: true, alteradoEm: true, ligacaoAcesso: true } },
       tipoIngresso: { select: { nome: true } },
     },
     orderBy: { criadoEm: 'desc' },
@@ -34,6 +34,7 @@ export async function listarMeusIngressos(utilizadorId: string, pagina = 1): Pro
   });
   return ingressos.map((i) => ({
     anulado: !!i.anuladoEm,
+    ...(!i.anuladoEm && i.evento.ligacaoAcesso && { ligacaoAcesso: i.evento.ligacaoAcesso }),
     podeReembolso: !!i.evento.alteradoEm && i.criadoEm < i.evento.alteradoEm && !i.usadoEm && !i.anuladoEm && i.pedido?.utilizadorId === i.utilizadorId,
     codigo: i.codigo, eventoId: i.evento.slug, titulo: i.evento.titulo, local: i.evento.local,
     dataInicio: i.evento.dataInicio.toISOString().slice(0, 10), dataFim: i.evento.dataFim?.toISOString().slice(0, 10),
@@ -63,7 +64,7 @@ export async function obterBilhetePublico(codigoBruto: string) {
   return {
     codigo: i.codigo, evento: i.evento.titulo, local: i.evento.local, tipo: i.tipoIngresso.nome, horario: i.evento.horario,
     dataInicio: i.evento.dataInicio.toISOString().slice(0, 10), dataFim: i.evento.dataFim?.toISOString().slice(0, 10),
-    usado: !!i.usadoEm, anulado: !!i.anuladoEm, qrSvg: await QRCode.toString(i.codigo, { type: 'svg', margin: 1, width: 280 }),
+    usado: !!i.usadoEm, anulado: !!i.anuladoEm, ligacaoAcesso: i.anuladoEm ? null : i.evento.ligacaoAcesso, qrSvg: await QRCode.toString(i.codigo, { type: 'svg', margin: 1, width: 280 }),
   };
 }
 
@@ -156,10 +157,13 @@ export async function resumoEntrada(operador: { id: string; papel: string }, eve
   };
 }
 
-/** Ingressos de um pedido pago (para enviar por WhatsApp logo a seguir ao pagamento). Só o titular do pedido. */
+/**
+ * Ingressos de um pedido pago (para enviar por WhatsApp logo a seguir ao pagamento). Só o titular do pedido e só os
+ * que ainda estão na sua conta: um ingresso transferido muda de código e o antigo dono não o pode voltar a ler.
+ */
 export async function ingressosDoPedido(utilizadorId: string, pedidoId: string) {
   const l = await bd.ingresso.findMany({
-    where: { pedidoId, pedido: { utilizadorId, porta: false } },
+    where: { pedidoId, utilizadorId, anuladoEm: null, pedido: { utilizadorId, porta: false } },
     include: { evento: { select: { titulo: true } }, tipoIngresso: { select: { nome: true } } }, orderBy: { criadoEm: 'asc' },
   });
   return l.map((i) => ({ codigo: i.codigo, evento: i.evento.titulo, tipo: i.tipoIngresso.nome }));

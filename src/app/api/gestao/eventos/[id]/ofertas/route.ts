@@ -6,6 +6,6 @@ import { esquemaOferta } from '@/servidor/validacao/esquemas';
 export const POST = manipulador<{ id: string }>(async (req, { id }) => {
   const utilizador = await exigirUtilizador();
   const oferta = esquemaOferta.parse(await lerJson(req));
-  await oferecerIngressos(id, utilizador.id, oferta);
+  await oferecerIngressos(id, utilizador.id, oferta, utilizador.papel === 'ADMIN');
   return json({ ok: true }, 201);
 });

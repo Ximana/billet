@@ -100,6 +100,7 @@ function DetalhesIngresso({ ingresso: i, detalhe }: { ingresso: Ingresso; detalh
         <code>{i.codigo}</code>
         <span className={`gaveta__estado${i.usado || i.anulado ? ' gaveta__estado--usado' : ''}`}>{i.anulado ? t('Anulado') : i.usado ? t('Já utilizado') : t('Válido')}</span>
         <p>{t('Apresente este código à entrada do evento.')}</p>
+        {i.ligacaoAcesso && <a className="botao botao--verde" href={i.ligacaoAcesso} target="_blank" rel="noopener noreferrer">{t('Assistir online')}</a>}
       </section>
 
       <AccoesIngresso ingresso={i} />

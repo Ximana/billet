@@ -86,6 +86,8 @@ model Utilizador {
   espacos          Espaco[]
   codigoAcesso     CodigoAcesso?
   eliminadoEm      DateTime?
+  /// Conta bloqueada pela administração: não inicia sessão.
+  suspensoEm       DateTime?
   termosVersao     String?
   termosAceitesEm  DateTime?
   favoritos        String[]  @default([])
@@ -143,6 +145,8 @@ model Evento {
   motivoCancelamento String?
   /// Data ou local alterados depois de haver ingressos: quem comprou antes pode pedir reembolso.
   alteradoEm         DateTime?
+  /// Ligação para assistir (eventos online ou híbridos). Só é mostrada a quem tem ingresso.
+  ligacaoAcesso      String?
   /// Alteração importante a um evento publicado, à espera de aprovação.
   alteracaoPendente  Json?
   devolucoes         Devolucao[]
@@ -454,6 +458,8 @@ model Proposta {
   ultimaOfertaPor     ParteNegociacao
   /// Percentagem da Billet sobre o cachê, fixada quando a proposta é criada.
   comissaoPercentagem Int
+  /// Publicação feita pelo influenciador (obrigatória antes do repasse).
+  publicacaoUrl       String?
   /// Preenchido quando a administração repassa o valor ao influenciador.
   repassadoEm         DateTime?
   criadoEm            DateTime        @default(now())
@@ -585,6 +591,9 @@ model Devolucao {
   motivo        String
   criadoEm      DateTime  @default(now())
   reembolsadoEm DateTime?
+  /// Parte que o organizador já tinha recebido: a descontar no repasse seguinte.
+  dividaOrganizador Int    @default(0)
+  dividaDescontadaEm DateTime?
 
   @@index([reembolsadoEm])
 }

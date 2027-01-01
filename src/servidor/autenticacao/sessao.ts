@@ -57,9 +57,9 @@ export const obterUtilizadorActual = cache(async (): Promise<Utilizador | null> 
     if (!payload.sub) return null;
     const u = await bd.utilizador.findUnique({
       where: { id: payload.sub },
-      select: { id: true, nome: true, email: true, contacto: true, papel: true, emailVerificadoEm: true, sessoesDesde: true },
+      select: { id: true, nome: true, email: true, contacto: true, papel: true, emailVerificadoEm: true, sessoesDesde: true, suspensoEm: true },
     });
-    if (!u) return null;
+    if (!u || u.suspensoEm) return null;
     // Sessões anteriores a uma redefinição de palavra-passe deixam de valer.
     if ((payload.iat ?? 0) < Math.floor(u.sessoesDesde.getTime() / 1000)) return null;
     return { id: u.id, nome: u.nome, email: u.email, contacto: u.contacto ?? undefined, papel: u.papel, emailVerificado: !!u.emailVerificadoEm };

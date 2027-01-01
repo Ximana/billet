@@ -21,7 +21,7 @@ const PISTA_LOCAL: Record<string, string> = { Online: 'Plataforma ou ligação (
 
 const INICIAL = {
   organizador: '', nome: '',
-  palavrasChave: '', contacto: '', email: '', descricao: '', iban: '',
+  palavrasChave: '', contacto: '', email: '', descricao: '', iban: '', ligacaoAcesso: '',
 };
 const novoIngresso = (nome = ''): LinhaIngresso => ({ nome, descricao: '', lugares: '', preco: '', limite: '10' });
 const INGRESSOS_INICIAIS: LinhaIngresso[] = [novoIngresso('Normal'), novoIngresso('VIP')];
@@ -99,6 +99,7 @@ export function FormularioCriarEvento({ categorias, comissao, edicao }: { catego
     if (!telemovelValido(campos.contacto)) e.contacto = t('Contacto inválido (9 dígitos, começa por 9).');
     if (!emailValido(campos.email)) e.email = t('Email inválido.');
     if (!ibanValido(campos.iban)) e.iban = t('IBAN inválido (AO06 seguido de 21 dígitos).');
+    if (campos.ligacaoAcesso.trim() && !/^https:\/\/\S+\.\S+$/i.test(campos.ligacaoAcesso.trim())) e.ligacaoAcesso = t('Indique uma ligação válida (começa por https://).');
     if (!campos.descricao.trim()) e.descricao = t('Descreva o evento.');
     if (!principal && !edicao) e.imagem = t('Adicione a imagem principal.');
     const validos = ingressos.filter((i) => i.nome.trim() && Number(i.lugares) > 0 && Number(i.preco) >= 0 && i.preco !== '' && Number(i.limite) >= 1);
@@ -113,10 +114,10 @@ export function FormularioCriarEvento({ categorias, comissao, edicao }: { catego
     setErroGeral('');
     if (!validar()) return;
 
-    const { organizador, nome, palavrasChave, contacto, email, descricao, iban } = campos;
+    const { organizador, nome, palavrasChave, contacto, email, descricao, iban, ligacaoAcesso } = campos;
     const corpo = new FormData();
     const dados = {
-      organizador, nome, palavrasChave, contacto, email, descricao, iban,
+      organizador, nome, palavrasChave, contacto, email, descricao, iban, ligacaoAcesso: ligacaoAcesso.trim(),
       sessoes: sessoes.map((x) => ({ data: x.data, horaInicio: x.horaInicio, horaFim: x.horaFim, local: x.local.trim(), categoria: x.categoria, formato: x.formato })),
       ingressos: ingressos.map((i) => ({ ...(i.id && { id: i.id }), nome: i.nome, descricao: i.descricao, lugares: Number(i.lugares), preco: Number(i.preco), limiteCompra: Number(i.limite) })),
     };
@@ -161,7 +162,7 @@ export function FormularioCriarEvento({ categorias, comissao, edicao }: { catego
     return (
       <div className="confirmacao">
         <h2>{t('Alterações guardadas')}</h2>
-        <p>{pendente ? t('O título, as sessões e os preços só mudam depois de aprovados pela equipa Billet. O resto já está actualizado.') : t('O evento foi actualizado.')}</p>
+        <p>{pendente ? t('As alterações ao que o público vê (título, descrição, imagens, sessões e preços) só mudam depois de aprovadas pela equipa Billet.') : t('O evento foi actualizado.')}</p>
         <div className="compra__accoes"><Link href={`/vender/gerir/${edicao.slug}`} className="botao botao--amarelo">{t('Voltar ao evento')}</Link></div>
       </div>
     );
@@ -304,6 +305,7 @@ export function FormularioCriarEvento({ categorias, comissao, edicao }: { catego
             {erros.descricao && <em role="alert">{erros.descricao}</em>}
           </label>
           {Campo({ nome: 'iban', rotulo: t('Coordenadas Bancárias') })}
+          {(!!campos.ligacaoAcesso || sessoes.some((x) => x.formato && x.formato !== 'Presencial')) && Campo({ nome: 'ligacaoAcesso', rotulo: t('Link para assistir online (só quem tem ingresso o vê)') })}
         </div>
 
         <p className="sessoes-form__ajuda">{t('A Billet retém {percentagem}% de cada ingresso vendido e transfere o restante para o seu IBAN depois de o evento terminar.', { percentagem: comissao })}</p>
